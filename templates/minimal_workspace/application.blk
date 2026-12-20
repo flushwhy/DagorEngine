@@ -1,0 +1,71 @@
+// Minimal daEditor3x workspace application.blk — Black Powder & Brass layout.
+// Mandatory blocks per EditorWorkspace::loadFromBlk (prog/tools/libTools/EditorCore/ec_workspace.cpp):
+//   "SDK"  { sdk_folder, lib_folder, levels_folder, resource_database_folder, script_scheme_folder }
+//   "game" { game_folder, levels_bin_folder }
+// Everything else is optional.
+//
+// NOTE: sdk_folder and shaders are relative from THIS file's folder.
+//       `../..` is correct for templates/minimal_workspace/; a project stamped
+//       into <root>/games/<name>/develop/ uses `../../..`. The editor's
+//       "Create new project" flow computes these automatically.
+//
+// shaders: reuses the CDK commonData guiShaders dump so levels load without a
+//          compiled project shader set. The 3D viewport only renders real
+//          content after compiling the project's own shaders with dsc2.
+
+shaders:t="../../tools/dagor_cdk/commonData/guiShaders"
+
+SDK {
+  sdk_folder:t="../../.."
+  lib_folder:t="lib"
+  levels_folder:t="levels"
+  resource_database_folder:t="res"
+  script_scheme_folder:t="assetScripts"
+}
+
+game {
+  game_folder:t="game"
+  levels_bin_folder:t="game/levelsBin"
+}
+
+projectDefaults {
+  locationScene { locationSceneFolder:t="levels" }
+}
+
+assets {
+  export {
+    cache:t="%appDir/.cache"            //texture cache
+    assetCache:t="%appDir/.asset-local" //model cache
+    useCache2Fast:b=yes
+    types {
+      type:t="tex"
+      type:t="rendInst"
+      type:t="collision"
+      type:t="physObj"
+      type:t="dynModel"
+      type:t="skeleton"
+      type:t="animChar"
+      type:t="animTree"
+      type:t="composit"
+      type:t="prefab"
+      type:t="fastphys"
+      type:t="gameObj"
+      type:t="a2d"
+      type:t="land"
+      type:t="tifMask"
+      type:t="spline"
+      type:t="mat"
+      type:t="proxymat"
+      type:t="fx"
+      type:t="lshader"
+      type:t="impostorData"
+    }
+    plugins {
+      folder:t="*common"
+    }
+    folderDefaults {
+      ddsxTexPack:t="*parent"
+      gameResPack:t="*parent"
+    }
+  }
+}
