@@ -61,6 +61,7 @@
 #include <EditorCore/ec_gizmofilter.h>
 #include <EditorCore/ec_selwindow.h>
 #include <EditorCore/ec_newProjDlg.h>
+#include <EditorCore/ec_application_creator.h>
 #include <EditorCore/ec_camera_dlg.h>
 #include <EditorCore/ec_status_bar.h>
 #include <EditorCore/ec_gridobject.h>
@@ -2337,6 +2338,16 @@ void DagorEdAppWindow::startWithWorkspace(const char *wspName, const char *app_b
 
       addToRecentList(path);
       sel = ID_RECENT_FIRST;
+    }
+
+    if (sel == ID_CREATE_NEW)
+    {
+      ApplicationCreator creator(*wsp);
+      if (creator.showDialog() != PropPanel::DIALOG_ID_OK)
+        continue; // back to the workspace selector
+
+      wsp->save();    // register the new workspace like WorkspaceDialog::onOk does
+      handled = true; // fall through to the normal workspace load
     }
 
     handled = true;

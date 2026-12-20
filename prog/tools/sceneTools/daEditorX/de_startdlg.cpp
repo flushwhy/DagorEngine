@@ -120,7 +120,7 @@ void StartupDlg::onChangeWorkspace(const char *name)
 
   _group->clear();
 
-  //_group->createRadio(ID_CREATE_NEW, "Create new project...");
+  _group->createRadio(ID_CREATE_NEW, "Create new project...");
 
   if (stricmp(name, getStartWorkspace()) == 0 && projectFileSetFromCommandLine)
   {
