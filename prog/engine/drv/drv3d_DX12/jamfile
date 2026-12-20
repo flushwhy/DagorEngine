@@ -164,18 +164,22 @@ if $(Platform) in windows {
 if $(Platform)-$(PlatformArch) = windows-x86_64 {
   local FidelityFXSDKDir = $(_DEVTOOL)/FidelityFX-SDK-$(FidelityFXVer) ;
 
-  if ! [ GLOB $(FidelityFXSDKDir) : * ] { exit "FATAL: \"$(FidelityFXSDKDir)\" not found!  Please, update DEVTOOLS" ; }
+  if ! [ GLOB $(FidelityFXSDKDir) : * ] { Echo warning: FidelityFX SDK \"$(FidelityFXSDKDir)\" not found, using FSR stub ; FidelityFXSDKDir = ; }
 
-  AddIncludes +=
-    $(FidelityFXSDKDir)/Kits/FidelityFX
-    $(FidelityFXSDKDir)/Kits/FidelityFX/api/include
-    $(FidelityFXSDKDir)/Kits/FidelityFX/framegeneration/include
-    $(FidelityFXSDKDir)/Kits/FidelityFX/upscalers/include
-  ;
-  Sources +=
-    amdFsrD3D12_windows.cpp
-    fsr_wrapper.cpp
-   ;
+  if $(FidelityFXSDKDir) {
+    AddIncludes +=
+      $(FidelityFXSDKDir)/Kits/FidelityFX
+      $(FidelityFXSDKDir)/Kits/FidelityFX/api/include
+      $(FidelityFXSDKDir)/Kits/FidelityFX/framegeneration/include
+      $(FidelityFXSDKDir)/Kits/FidelityFX/upscalers/include
+    ;
+    Sources +=
+      amdFsrD3D12_windows.cpp
+      fsr_wrapper.cpp
+     ;
+  } else {
+    Sources += fsr_wrapper_stub.cpp ;
+  }
 } else if $(Platform) in xboxOne scarlett {
   AddIncludes += $(3rdPartyDir)/fsr3.1.3_xbox/include ;
   Sources +=
@@ -194,15 +198,17 @@ if $(Platform)-$(PlatformArch) = windows-x86_64 && $(XessEnabled) = yes && [ GLO
 }
 
 # The Agility SDK provides d3d12.h and has to precede the Windows SDK on the command line,
-# hence pre_opt. Keep this after every source was added, it binds the current $(Sources).
+# hence pre_opt. Optional: without it the d3d12.h from the Windows SDK is used.
 if $(Platform) in windows {
   local AgilitySdkDir = $(_DEVTOOL)/Agility.SDK.$(AgilitySdkVer) ;
 
-  if ! [ GLOB $(AgilitySdkDir) : * ] { exit "FATAL: \"$(AgilitySdkDir)\" not found!  Please, update DEVTOOLS" ; }
+  if ! [ GLOB $(AgilitySdkDir) : * ] { Echo warning: Agility SDK \"$(AgilitySdkDir)\" not found, using d3d12.h from Windows SDK ; AgilitySdkDir = ; }
 
-  pre_opt on $(Sources) = -I$(AgilitySdkDir)/include ;
+  if $(AgilitySdkDir) {
+    pre_opt on $(Sources) = -I$(AgilitySdkDir)/include ;
 
-  AddIncludes += $(AgilitySdkDir)/include/d3dx12 ;
+    AddIncludes += $(AgilitySdkDir)/include/d3dx12 ;
+  }
 }
 
 UseProgLibs +=

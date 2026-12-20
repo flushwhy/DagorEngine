@@ -17,3 +17,27 @@
 *.das.inl
 *.dshl.log
 ShaderLog-*
+
+# Xmake
+/.xmake/
+/build/
+/compile_commands.json
+*.pdb
+
+# Editor / tool runtime artifacts (regenerated; keep binaries out of git)
+*.exe
+*.dll
+*.log
+de3_settings.blk
+*.shdump.bin
+/.logs/
+*.local.blk
+.cvsignore
+/games/**/*.plugin.blk
+/games/**/levels/camera_presets.blk
+/games/**/levels/environment/
+/games/**/compiledShaders/
+/games/**/develop/.cache/
+/games/**/develop/.asset-local/
+/games/**/shaders/_output-*/
+/games/**/shaders/shaders_sha~*/

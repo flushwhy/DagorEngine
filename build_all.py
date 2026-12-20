@@ -61,7 +61,7 @@ for s in sys.argv[1:]:
     JAM_BUILD_TARGET_ARCH_OPTIONS = ['-sPlatformArch='+BUILD_TARGET_ARCH]
     break
 
-def run(cmd, cwd='.'):
+def run(cmd, cwd='.', fail_on_error=True):
   if DRY_RUN:
     print(f"DRY_RUN: {cwd} > {cmd}")
     return True
@@ -71,10 +71,14 @@ def run(cmd, cwd='.'):
     return True
   except subprocess.CalledProcessError as e:
     print('subprocess.run failed with a non-zero exit code. Error: {0}'.format(e))
+    if fail_on_error:
+      exit(1)
     return False
   except OSError as e:
     print('An OSError occurred, subprocess.run command may have failed. Error: {0}'.format(e))
-    return True
+    if fail_on_error:
+      exit(1)
+    return False
 
 def run_per_platform(cmds_windows=[], cmds_macOS=[], cmds_linux=[], cwd='.'):
   for c in cmds_windows if DAGOR_HOST == 'windows' else cmds_macOS if DAGOR_HOST == 'macOS' else cmds_linux if DAGOR_HOST == 'linux' else []:
@@ -105,9 +109,9 @@ if __name__ == '__main__':
       BUILD_TOOLS_CMD = 'build_dagor_cdk_mini.cmd'
       if BUILD_TARGET_ARCH != '':
         BUILD_TOOLS_CMD += ' ' + BUILD_TARGET_ARCH
-      if not run(BUILD_TOOLS_CMD, cwd=proj_dir):
+      if not run(BUILD_TOOLS_CMD, cwd=proj_dir, fail_on_error=False):
         print('"{}" failed, trying once more...'.format(BUILD_TOOLS_CMD))
-        if not run(BUILD_TOOLS_CMD, cwd=proj_dir):
+        if not run(BUILD_TOOLS_CMD, cwd=proj_dir, fail_on_error=False):
           print('echo failed to build CDK, stop!')
           exit(1)
     elif DAGOR_HOST == 'macOS':

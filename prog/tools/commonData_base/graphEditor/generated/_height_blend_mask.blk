@@ -1,0 +1,83 @@
+
+height_blend_mask {
+  params {
+    _threshold_12274:r = 1.0
+    _blend_threshold_54323:r = 1.0
+  }
+  inputs:i=2
+  shaderPreMain:t="""
+    // [[mrt_outputs_decl]]
+
+    cbuffer global {
+      float _threshold_12274;
+      float _blend_threshold_54323;
+    };
+    Texture2D sampler0_t:register(t0);
+    SamplerState sampler0:register(s0);
+    Texture2D sampler1_t:register(t1);
+    SamplerState sampler1:register(s1);
+  """
+  shaderCode:t="""
+  InputStruct_height_blend_mask _in;
+  _in.pos = input.pos;
+  _in.tc = input.tc;
+  // [[particle_fields_initialization]]
+  _in._threshold_12274 = _threshold_12274; // 1.0
+  _in._blend_threshold_54323 = _blend_threshold_54323; // 1.0
+  _in.sampler0_t = sampler0_t;
+  _in.sampler0_wrap = wrap_t0;
+  _in.sampler0 = sampler0;
+  _in.sampler1_t = sampler1_t;
+  _in.sampler1_wrap = wrap_t1;
+  _in.sampler1 = sampler1;
+
+
+  OutputStruct_height_blend_mask _out;
+  _out._value_13390 = 0.0;
+  _out.col0 = float4(0.0, 0.0, 0.0, 0.0);
+
+  _function_height_blend_mask(_in, _out);
+  result.col0 = _out.col0;
+
+  """
+  substitutions {
+    mrt_outputs_decl:t="""
+
+ float4 col0:SV_Target0;  """
+    shader_function:t="""
+
+
+  void _function_height_blend_mask(InputStruct_height_blend_mask _in, out OutputStruct_height_blend_mask _out) {
+
+  float2 _v_3_0 = _in.tc;
+  float4 _v_4_2 = linear_sample(_in.sampler1_t, _v_3_0, _in.sampler1_wrap);
+  _out._value_13390 = 1.0;
+  float _v_9_0 = 0.0;
+  float4 _v_2_2 = linear_sample(_in.sampler0_t, _v_3_0, _in.sampler0_wrap);
+  float4 _v_5_2 = (_v_2_2 - _v_4_2);
+  float4 _v_7_3 = saturate((_v_5_2 - _v_9_0) / (_in._blend_threshold_54323 - _v_9_0));
+  _out.col0 = _v_7_3;
+
+  }"""
+    structures_decl:t="""
+
+struct InputStruct_height_blend_mask {
+  float4 pos;
+  float3 tc;
+  // [[particle_fields]]
+  float _threshold_12274;
+  float _blend_threshold_54323;
+  Texture2D sampler0_t;
+  bool sampler0_wrap;
+  SamplerState sampler0;
+  Texture2D sampler1_t;
+  bool sampler1_wrap;
+  SamplerState sampler1;
+};
+struct OutputStruct_height_blend_mask {
+  float _value_13390;
+  float4 col0;
+};
+"""
+  }
+}

@@ -36,7 +36,7 @@ if $(OS) = NT {
   if $(PlatformArch_windows) = host_arch { PlatformArch_windows = $(WindowsHostArch) ; }
 }
 
-PlatformArch_windows ?= x86 ;
+PlatformArch_windows ?= x86_64 ; # modern default; pass PlatformArch=x86 explicitly for 32-bit builds
 PlatformArch_linux ?= x86_64 ;
 PlatformArch_macOS ?= x86_64 ;
 PlatformArch_iOS ?= arm64 ;

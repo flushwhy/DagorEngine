@@ -1,4 +1,6 @@
 @echo off
+rem Optional targets (mobile export profiles, hlsl2metal, 3ds Max plugins) are
+rem opt-in: set DAGOR_CDK_EXP=1 and/or DAGOR_CDK_MAXPLUG=1 before running.
 if not "%1" == "" set PlatformArch=%1
 
 rem DaEditorX
@@ -28,10 +30,12 @@ jam -s Root=../.. -f sceneTools/impostorBaker/tool/jamfile
 rem DDSx plugins
 jam -s Root=../.. -f sceneTools/assetExp/ddsxConv/jamfile
   if errorlevel 1 goto error
+if not "%DAGOR_CDK_EXP%" == "1" goto skip_exp
 jam -s Root=../.. -s iOS_exp=yes -f sceneTools/assetExp/ddsxConv/jamfile
   if errorlevel 1 goto error
 jam -s Root=../.. -s Tegra_exp=yes -f sceneTools/assetExp/ddsxConv/jamfile
   if errorlevel 1 goto error
+:skip_exp
 
 rem shader compilers
 jam -s Root=../.. -f ../3rdPartyLibs/legacy_parser/dolphin/jamfile
@@ -42,8 +46,10 @@ jam -s Root=../.. -f shaderCompiler2/jamfile-hlsl11
   if errorlevel 1 goto error
 jam -s Root=../.. -f shaderCompiler2/jamfile-hlsl2spirv
   if errorlevel 1 goto error
+if not "%DAGOR_CDK_EXP%" == "1" goto skip_metal
 jam -s Root=../.. -f shaderCompiler2/jamfile-hlsl2metal
   if errorlevel 1 goto error
+:skip_metal
 jam -s Root=../.. -f shaderCompiler2/jamfile-dx12
   if errorlevel 1 goto error
 jam -s Root=../.. -f shaderCompiler2/jamfile-stub
@@ -103,14 +109,13 @@ __build_pack.py FINAL
 popd
 
 rem 3ds Max plugins, we don't care if these plugins fail to compile (this could happen due to missing SDK or compiler)
-jam -s Root=../.. -s MaxVer=Max2026 -f maxplug/jamfile
+if "%DAGOR_CDK_MAXPLUG%" == "1" jam -s Root=../.. -s MaxVer=Max2026 -f maxplug/jamfile
 
-jam -s Root=../.. -s MaxVer=Max2025 -f maxplug/jamfile
+if "%DAGOR_CDK_MAXPLUG%" == "1" jam -s Root=../.. -s MaxVer=Max2025 -f maxplug/jamfile
 
-jam -s Root=../.. -s MaxVer=Max2024 -f maxplug/jamfile
+if "%DAGOR_CDK_MAXPLUG%" == "1" jam -s Root=../.. -s MaxVer=Max2024 -f maxplug/jamfile
 
-jam -s Root=../.. -s MaxVer=Max2023 -f maxplug/jamfile
-if errorlevel 1 goto EOF
+if "%DAGOR_CDK_MAXPLUG%" == "1" jam -s Root=../.. -s MaxVer=Max2023 -f maxplug/jamfile
 
 goto EOF
 

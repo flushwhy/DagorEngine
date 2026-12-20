@@ -19,6 +19,9 @@ cd DagorEngine
 
 Run the `make_devtools.py` script. This script will download, install, and configure the build toolkit. You should provide the path to the build toolkit folder as an argument, and the script will create this folder if it doesn't exist.
 
+The script creates an isolated Python environment inside the build toolkit so
+its Python packages do not modify the system Python installation.
+
 ```
 python3 make_devtools.py X:\develop\devtools
 ```
@@ -26,6 +29,10 @@ python3 make_devtools.py X:\develop\devtools
 If the script is not run as an administrator, installers of certain programs may request permission for installation, which you should grant. If you plan to use plugins for 3ds Max, press 'Y' when the script asks if you want to install the 3ds Max SDK. The script will also ask to add the path X:\develop\devtools to the PATH environment variable and set the GDEVTOOL variable to point to this folder.
 
 After the script completes its work, the X:\develop\devtools folder will be configured with the following SDKs and tools:
+
+The normal Windows build uses the Windows 10 SDK (`win.sdk.100`). The Windows
+8.1 SDK is only needed when a build explicitly selects `WinSdkVer=win.sdk.81`;
+the setup script does not install it.
 
 * aftermath-2025.5.0.25317 - NVIDIA Nsight Aftermath
 * Agility.SDK.1.619.3 - DirectX 12 Agility SDK
@@ -43,7 +50,6 @@ After the script completes its work, the X:\develop\devtools folder will be conf
 * vc2019_16.11.34 - C/C++ compiler and libraries (MSVC)
 * vc2022_17.14.4 - C/C++ compiler and libraries (MSVC)
 * win.sdk.100 - Windows 10 SDK
-* win.sdk.81 - Windows 8.1 SDK
 * ducible.exe - a tool to make builds of Portable Executables (PEs) and PDBs reproducible
 * pdbdump.exe - a tool for dumping the content of PDB files
 * jam.exe - a small build tool (used in DagorEngine instead of Make and similar tools)
@@ -53,7 +59,7 @@ Restart the command line console to make the new environment variables available
 ## How to Build: Prebuilt Binaries
 
 You will need to download and extract additional binary files (as of 2026/08/16) from the CDN into the X:\develop\DagorEngine folder:
-* [tools-base.7z](https://dagorenginedata.cdn.gaijin.net/head-2026.11.07/tools-base.7z) - contains initial data for tools
+* [tools-base.7z](https://dagorenginedata.cdn.gaijin.net/head-2026.11.07/tools-base.7z) - contains initial data for tools (**optional since the required minimal tool defaults are now staged in `prog/tools/commonData_base` and `prog/tools/dargbox/data_base`; needed only for the full editor experience: brush presets, dargbox fonts/ui/sound**)
 * [samples-base.7z](https://dagorenginedata.cdn.gaijin.net/head-2026.11.07/samples-base.7z) - contains initial assets that will be compiled into binary files that will be loaded by the game (samples)
 * [outerSpace-devsrc.7z](https://dagorenginedata.cdn.gaijin.net/head-2026.11.07/outerSpace-devsrc.7z) - contains initial assets for OuterSpace sample project
 * [dngSceneViewer.7z](https://dagorenginedata.cdn.gaijin.net/head-2026.11.07/dngSceneViewer.7z) - contains binary data for east_district sample with dngSceneViewer (windows-x86_64 executables also included)
@@ -84,7 +90,7 @@ X:\develop\DagorEngine\samples\testGI\game
 
 ## How to Build: Build from Source Code
 
-First unpack [tools-base.7z](https://dagorenginedata.cdn.gaijin.net/head-2026.11.07/tools-base.7z) to DagorEngine root to get mandatory binary files in their place.
+First unpack [tools-base.7z](https://dagorenginedata.cdn.gaijin.net/head-2026.11.07/tools-base.7z) to DagorEngine root if you want the full editor data (brushes, dargbox assets). It is **not required** for core engine, CLI tool and editor builds: the mandatory minimal defaults are staged in git (`prog/tools/commonData_base`, `prog/tools/dargbox/data_base`) and copied into `tools/` by `make_devtools`-independent tooling — with Xmake run `xmake build stage_tools_data` (see [BUILD_XMAKE.md](BUILD_XMAKE.md)); the Jam build picks the data up from `tools/` the same way as before.
 
 If you are going to run samples unpack [samples-base.7z](https://dagorenginedata.cdn.gaijin.net/head-2026.11.07/samples-base.7z) to DagorEngine root (if you plan to only build EXE and shaders these binary data are not mandatory).
 

@@ -1,0 +1,57 @@
+
+get_entity_index {
+  params {
+  }
+  inputs:i=0
+  shaderPreMain:t="""
+    // [[mrt_outputs_decl]]
+
+  """
+  shaderCode:t="""
+  InputStruct_get_entity_index _in;
+  _in.pos = input.pos;
+  _in.tc = input.tc;
+  // [[particle_fields_initialization]]
+
+
+  OutputStruct_get_entity_index _out;
+  _out._entity_index_16832 = 0;
+
+  _function_get_entity_index(_in, _out);
+
+  """
+  substitutions {
+    mrt_outputs_decl:t="""
+
+  """
+    shader_function:t="""
+
+
+  void _function_get_entity_index(InputStruct_get_entity_index _in, out OutputStruct_get_entity_index _out) {
+
+  int _v_5_0 = int(_in.tc.x / ddx_fine(_in.tc.x) + 0.125);
+  int _v_5_1 = int(_in.tc.y / ddy_fine(_in.tc.y) + 0.125);
+  int _v_7_0 = int(1.0 / ddx_fine(_in.tc.x) + 0.125);
+  int _v_9_0 = 4;
+  int _v_13_0 = 4;
+  int _v_19_0 = 1;
+  int _v_8_2 = (_v_5_0 / (_v_9_0 == 0 ? 1 : _v_9_0));
+  int _v_12_2 = (_v_7_0 / (_v_13_0 == 0 ? 1 : _v_13_0));
+  int _v_14_2 = (_v_5_1 * _v_12_2);
+  int _v_11_2 = (_v_8_2 + _v_14_2);
+  _out._entity_index_16832 = (_v_11_2 - _v_19_0);
+
+  }"""
+    structures_decl:t="""
+
+struct InputStruct_get_entity_index {
+  float4 pos;
+  float3 tc;
+  // [[particle_fields]]
+};
+struct OutputStruct_get_entity_index {
+  int _entity_index_16832;
+};
+"""
+  }
+}

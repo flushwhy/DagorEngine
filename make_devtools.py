@@ -11,7 +11,6 @@ import os
 import re
 import urllib
 import ssl
-import ctypes
 import zipfile
 import shutil
 from urllib import request
@@ -68,9 +67,6 @@ def make_directory_symlink(src, dest):
   except OSError as e:
     print("An OSError occurred. Symlink command may have failed. Error: {0}, Source = '{1}', Destination = '{2}'".format(e, src, dest))
 
-def make_file_link(src, dest):
-  os.link(src, dest)
-
 def run(cmd):
   try:
     print("Running: {0}".format(cmd))
@@ -116,43 +112,64 @@ pathlib.Path(dest_dir+'/.packages').mkdir(parents=True, exist_ok=True)
 
 # python3
 python_dest_folder = dest_dir+'/python3'
-python_src_folder = os.path.dirname(sys.executable)
-if not pathlib.Path(python_src_folder+'/python.exe').exists():
-  python_src_folder = os.environ.get('LOCALAPPDATA', '') + '/Programs/Python'
-if pathlib.Path(python_src_folder).exists():
-  if not pathlib.Path(python_src_folder+'/python.exe').exists():
-    for item in pathlib.Path(python_src_folder).glob("Python3*"):
-      if item.is_dir():
-        if pathlib.Path(os.path.normpath(item)+'/python.exe').exists():
-          python_src_folder = os.path.normpath(item)
-          break
-else:
-  python_src_folder = ''
+python_venv_config = pathlib.Path(python_dest_folder, 'pyvenv.cfg')
+if python_venv_config.exists():
+  print('=== Python 3 virtual environment found at {0}, skipping setup'.format(python_dest_folder))
+elif pathlib.Path(python_dest_folder).exists():
+  # Earlier versions created a junction to the system Python. rmdir removes
+  # the junction itself on Windows and fails safely for a non-empty directory.
+  try:
+    os.rmdir(python_dest_folder)
+  except OSError as e:
+    error("Python destination '{0}' exists and cannot be replaced: {1}".format(python_dest_folder, e))
 
-if pathlib.Path(python_dest_folder).exists():
-  print('=== Python 3 symlink found at {0}, skipping setup'.format(python_dest_folder))
-else:
-  if python_src_folder != '' and pathlib.Path(python_src_folder).exists():
-    print('+++ Python 3 found at {0}'.format(python_src_folder))
-    make_directory_symlink(python_src_folder, python_dest_folder)
+if not python_venv_config.exists():
+  print('+++ Creating an isolated Python environment at {0}'.format(python_dest_folder))
+  try:
+    subprocess.run([sys.executable, '-m', 'venv', python_dest_folder], check=True)
+  except (subprocess.CalledProcessError, OSError) as e:
+    error("Cannot create Python virtual environment at '{0}': {1}".format(python_dest_folder, e))
 
-    if not pathlib.Path(python_dest_folder+'/python3.exe').exists():
-      make_file_link(python_dest_folder+'/python.exe', python_dest_folder+'/python3.exe')
-  else:
-    error("Python 3 not found")
+# The Windows Jam rules expect python3.exe at the environment root. A venv
+# keeps its launcher in Scripts, so provide the expected launcher name there.
+if os.name == 'nt':
+  python_exe = python_dest_folder+'/Scripts/python.exe'
+  python_jam_exe = python_dest_folder+'/python3.exe'
+  try:
+    shutil.copy2(python_exe, python_jam_exe)
+  except OSError as e:
+    error("Cannot create Jam Python launcher '{0}': {1}".format(python_jam_exe, e))
 
-if 'WindowsApps' in python_src_folder:
+if 'WindowsApps' in sys.executable:
   print('WARNING: Detected Microsoft Store Python. Skipping pip upgrade/install due to access restrictions.')
   print('Install official Python from python.org for full functionality.')
 else:
-  subprocess.run([python_dest_folder+'/python.exe', '-m', 'pip', 'install', '--upgrade', 'pip'])
-  subprocess.run([python_dest_folder+'/python.exe', '-m', 'pip', '--version'])
-  subprocess.run([python_dest_folder+'/python.exe', '-m', 'pip', 'install', 'clang==14.0.6'])
-  subprocess.run([python_dest_folder+'/python.exe', '-m', 'pip', 'install', 'cymbal'])
+  python_exe = python_dest_folder+'/Scripts/python.exe'
+  try:
+    subprocess.run([python_exe, '-m', 'pip', 'install', '--upgrade', 'pip'], check=True)
+    subprocess.run([python_exe, '-m', 'pip', 'install', 'clang==14.0.6'], check=True)
+    subprocess.run([python_exe, '-m', 'pip', 'install', 'cymbal'], check=True)
+  except (subprocess.CalledProcessError, OSError) as e:
+    error("Cannot install Python build dependencies: {0}".format(e))
 
 microsoft_retry = []
 
-# vs140
+# --- modern toolset / SDK auto-detection via vswhere ---
+VSWHERE = '{0}/Microsoft Visual Studio/Installer/vswhere.exe'.format(os.environ['ProgramFiles(x86)'])
+
+def vswhere(args):
+  if not pathlib.Path(VSWHERE).exists():
+    return ''
+  try:
+    out = subprocess.run([VSWHERE] + args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+  except OSError:
+    return ''
+  return out.stdout.strip()
+
+def version_key(s):
+  return tuple(int(p) if p.isdigit() else 0 for p in re.split(r'[.]', s))
+
+# vs140 (legacy, opt-in only)
 def setup_vs140(check_again_after_download):
   vc2015_dest_folder = dest_dir+'/vc2015.3'
   if pathlib.Path(vc2015_dest_folder).exists():
@@ -227,107 +244,112 @@ def setup_vs142(check_again_after_download):
       microsoft_retry.append(setup_vs142)
 
 
-setup_vs142(True)
+# VS2019 14.29 is legacy: only linked when --with-vs2019 is passed
+if '--with-vs2019' in sys.argv:
+  setup_vs142(True)
+
+# legacy VS2015 toolset (VC.140) is opt-in only via --with-vs2015
+if '--with-vs2015' in sys.argv:
+  setup_vs140(True)
 
 
-def setup_vs143(check_again_after_download):
-  vs143_ver = "14.44"
-  vc2022_dest_folder = dest_dir + '/vc2022_17.14.4'
-
-  if pathlib.Path(vc2022_dest_folder).exists():
-    real_path = ""
-    try:
-      real_path = os.path.realpath(vc2022_dest_folder)
-    except OSError as e:
-      pass
-
-    if (not pathlib.Path(vc2022_dest_folder + '/bin/HostX64/x64/1033').exists() or
-       (real_path.find("Microsoft") != -1 and real_path.find(vs143_ver) == -1)):
-      print(vc2022_dest_folder+" contains invalid version of build tools.")
-      print("...removing "+vc2022_dest_folder)
-      try:
-        os.remove(vc2022_dest_folder)
-      except OSError as e:
-        error("Cannot remove link {0}: {1}".format(vc2022_dest_folder, e))
+def find_latest_msvc_toolset():
+  # Returns (msvc_toolset_path, msvc_version, vs_install_version) for the newest
+  # installed MSVC toolset that can target x64, or None.
+  best = None
+  for install_path, install_ver in [
+    (vswhere(['-latest', '-products', '*', '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
+              '-property', 'installationPath']),
+     vswhere(['-latest', '-products', '*', '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
+              '-property', 'installationVersion']))]:
+    if not install_path or not pathlib.Path(install_path + '/VC/Tools/MSVC').exists():
+      continue
+    for item in pathlib.Path(install_path + '/VC/Tools/MSVC').glob('*.*'):
+      if item.is_dir() and pathlib.Path(os.path.normpath(item)+'/bin/HostX64/x64/1033').exists():
+        if best is None or version_key(item.name) > version_key(best[1]):
+          best = (os.path.normpath(item), item.name, install_ver)
+  return best
 
 
-  if pathlib.Path(vc2022_dest_folder).exists():
-    print('=== VC2022 symlink found at {0}, skipping setup'.format(vc2022_dest_folder))
+def setup_vs_auto(check_again_after_download):
+  # Symlink one modern MSVC toolset as vc2022_<VCUpdateVer>. The 14.44 toolset
+  # (shipped with VS update 17.14) keeps the historical vc2022_17.14.4 name so
+  # existing Jam defaults and devtools layouts keep working.
+  vc_dest_folder = dest_dir + '/vc2022_17.14.4'
+  found = find_latest_msvc_toolset()
+  if not found:
+    print('--- MSVC toolset not found via vswhere, install Visual Studio 2022 (or Build Tools) with C++ tools and re-run setup')
+    if not check_again_after_download:
+      error("No MSVC toolset found via vswhere")
+    microsoft_retry.append(setup_vs_auto)
+    return
+
+  msvc_src, msvc_ver, vs_install_ver = found
+  if not msvc_ver.startswith('14.44'):
+    vc_dest_folder = dest_dir + '/vc2022_' + vs_install_ver
+
+  if pathlib.Path(vc_dest_folder).exists():
+    print('=== VC symlink found at {0}, skipping setup (toolset {1})'.format(vc_dest_folder, msvc_ver))
   else:
-    ok = False
-    vc2022_src_folder = '{0}/Microsoft Visual Studio'.format(os.environ['ProgramFiles(x86)'])
-    if vc2022_src_folder and pathlib.Path(vc2022_src_folder).exists():
-      for nm in ['/2022/BuildTools', '/2022/Community', '/2022/Enterprise', '/2022/Professional']:
-        if pathlib.Path(vc2022_src_folder + nm + '/VC/Tools/MSVC').exists():
-          versions_folder = vc2022_src_folder + nm + '/VC/Tools/MSVC'
-          for item in pathlib.Path(versions_folder).glob(vs143_ver + ".*"):
-            if item.is_dir():
-              if pathlib.Path(os.path.normpath(item)+'/bin/HostX64/x64/1033').exists():
-                if pathlib.Path(os.path.normpath(item)+'/bin/HostX86/x86/1033').exists():
-                  vc2022_src_folder = os.path.normpath(item)
-                  ok = True
-                  break
+    print('+++ MSVC toolset {0} found at {1}'.format(msvc_ver, msvc_src))
+    make_directory_symlink(msvc_src, vc_dest_folder)
 
-    if ok:
-      print('+++ VC2022 found at {0}'.format(vc2022_src_folder))
-      make_directory_symlink(vc2022_src_folder, vc2022_dest_folder)
-    else:
-      print('--- VC2022 not found, install VisualStudio 2022 17.14.4+ and re-run setup')
-      if not check_again_after_download:
-        error("Visual Studio 2022 is required but not found at '{0}'".format(vc2022_src_folder))
-      microsoft_retry.append(setup_vs143)
+  global _DetectedVCUpdateVer
+  _DetectedVCUpdateVer = vs_install_ver
+  global _DetectedVcDirName
+  _DetectedVcDirName = os.path.basename(vc_dest_folder)
 
 
-setup_vs143(True)
+_DetectedVCUpdateVer = None
+_DetectedVcDirName = None
+setup_vs_auto(True)
 
 
-# Microsoft Windows 10 SDK
+# Microsoft Windows 10/11 SDK: link the latest installed one as win.sdk.100
+def find_latest_winsdk():
+  winsdk_src_folder = '{0}/Windows Kits/10'.format(os.environ['ProgramFiles(x86)'])
+  best = None
+  inc_root = pathlib.Path(winsdk_src_folder+'/include')
+  if inc_root.exists():
+    for item in inc_root.glob('10.0.*.0'):
+      if item.is_dir() and pathlib.Path(os.path.normpath(item)+'/um').exists() \
+         and pathlib.Path(winsdk_src_folder+'/lib/'+item.name+'/um').exists():
+        if best is None or version_key(item.name) > version_key(best):
+          best = item.name
+  return winsdk_src_folder, best
+
+
 def setup_winsdk_100(check_again_after_download):
   winsdk_dest_folder = dest_dir+'/win.sdk.100'
+  winsdk_src_folder, sdk_ver = find_latest_winsdk()
   if pathlib.Path(winsdk_dest_folder).exists():
-    print('=== Windows 10 SDK symlink found at {0}, skipping setup'.format(winsdk_dest_folder))
+    print('=== Windows SDK symlink found at {0}, skipping setup'.format(winsdk_dest_folder))
+    # detect the version actually linked, to pin it in platform.jam below
+    for item in pathlib.Path(winsdk_dest_folder+'/include').glob('10.0.*.0'):
+      if item.is_dir():
+        sdk_ver = item.name
+        break
+  elif sdk_ver:
+    print('+++ Windows SDK {0} found at {1}'.format(sdk_ver, winsdk_src_folder))
+    make_directory_symlink(winsdk_src_folder, winsdk_dest_folder)
+    global _DetectedWinSdkUpdateVer
+    _DetectedWinSdkUpdateVer = sdk_ver.split('.')[2]
   else:
-    winsdk_src_folder = '{0}/Windows Kits/10'.format(os.environ['ProgramFiles(x86)'])
-    if pathlib.Path(winsdk_src_folder+'/include/10.0.19041.0').exists():
-      print('+++ Windows 10 SDK found at {0}'.format(winsdk_src_folder))
-      make_directory_symlink(winsdk_src_folder, winsdk_dest_folder)
-    else:
-      print('--- Windows 10 SDK not found, install Windows SDK and re-run setup')
-      if not check_again_after_download:
-        error("Windows 10 SDK is required but not found at '{0}'".format(winsdk_src_folder))
-      microsoft_retry.append(setup_winsdk_100)
+    print('--- Windows 10/11 SDK not found, install Windows SDK and re-run setup')
+    if not check_again_after_download:
+      error("Windows SDK is required but not found at '{0}'".format(winsdk_src_folder))
+    microsoft_retry.append(setup_winsdk_100)
 
+_DetectedWinSdkUpdateVer = None
 setup_winsdk_100(True)
-
-
-# Microsoft Windows 8.1 SDK
-def setup_winsdk_81(check_again_after_download):
-  winsdk_dest_folder = dest_dir+'/win.sdk.81'
-  if pathlib.Path(winsdk_dest_folder).exists():
-    print('=== Windows 8.1 SDK symlink found at {0}, skipping setup'.format(winsdk_dest_folder))
-  else:
-    winsdk_src_folder = '{0}/Windows Kits/8.1'.format(os.environ['ProgramFiles(x86)'])
-    if pathlib.Path(winsdk_src_folder+'/include').exists():
-      print('+++ Windows 8.1 SDK found at {0}'.format(winsdk_src_folder))
-      make_directory_symlink(winsdk_src_folder, winsdk_dest_folder)
-    else:
-      print('--- Windows 8.1 SDK not found, install Windows SDK and re-run setup')
-      if not check_again_after_download:
-        error("Windows 8.1 SDK is required but not found at '{0}'".format(winsdk_src_folder))
-
-      pathlib.Path(dest_dir+"/.packages/vs140").mkdir(parents=True, exist_ok=True)
-      download_url2("https://aka.ms/vs/15/release/vs_buildtools.exe", "vs140/vs_buildtools.exe")
-      run(dest_dir+"/.packages/vs140/vs_buildtools.exe --wait --passive --add " +
-           "Microsoft.VisualStudio.Component.Windows81SDK ")
-      setup_winsdk_81(False)
-
-setup_winsdk_81(True)
 
 
 if len(microsoft_retry) > 0:
   download_url('https://aka.ms/vs/17/release/vs_buildtools.exe')
   run(dest_dir+"/.packages/vs_buildtools.exe --wait --passive update")
-  run(dest_dir+"/.packages/vs_buildtools.exe --wait --passive --addProductLang en-US --add " +
+  # Base components: MSVC (latest), Windows SDK, CRT. Legacy pinned toolsets,
+  # ARM64 and ATL are added only when opted in (--with-vs2019 / --with-vs2015).
+  components = (
     " Microsoft.VisualStudio.Component.Roslyn.Compiler" +
     " Microsoft.Component.MSBuild" +
     " Microsoft.VisualStudio.Component.CoreBuildTools" +
@@ -341,17 +363,22 @@ if len(microsoft_retry) > 0:
     " Microsoft.VisualStudio.Component.TextTemplating" +
     " Microsoft.VisualStudio.Component.VC.CoreIde" +
     " Microsoft.VisualStudio.ComponentGroup.NativeDesktop.Core" +
-    " Microsoft.VisualStudio.Component.Windows10SDK.19041" +
-    " Microsoft.VisualStudio.ComponentGroup.VC.Tools.142.x86.x64" +
     " Microsoft.Component.VC.Runtime.UCRTSDK" +
-    " Microsoft.VisualStudio.Component.VC.140" +
     " Microsoft.VisualStudio.Workload.VCTools" +
-    " Microsoft.VisualStudio.Component.VC.14.29.16.11.x86.x64 " +
-    " Microsoft.VisualStudio.Component.VC.14.29.16.11.ARM64 " +
-    " Microsoft.VisualStudio.Component.VC.14.29.16.11.ATL " +
-    " Microsoft.VisualStudio.Component.VC.14.44.17.14.x86.x64 " +
-    " Microsoft.VisualStudio.Component.VC.14.44.17.14.ARM64 " +
-    " Microsoft.VisualStudio.Component.VC.14.44.17.14.ATL " )
+    " Microsoft.VisualStudio.Component.VC.14.44.17.14.x86.x64 "
+  )
+  if '--with-vs2019' in sys.argv:
+    components += (
+      " Microsoft.VisualStudio.Component.Windows10SDK.19041" +
+      " Microsoft.VisualStudio.ComponentGroup.VC.Tools.142.x86.x64" +
+      " Microsoft.VisualStudio.Component.VC.140" +
+      " Microsoft.VisualStudio.Component.VC.14.29.16.11.x86.x64 " +
+      " Microsoft.VisualStudio.Component.VC.14.29.16.11.ARM64 " +
+      " Microsoft.VisualStudio.Component.VC.14.29.16.11.ATL " +
+      " Microsoft.VisualStudio.Component.VC.14.44.17.14.ARM64 " +
+      " Microsoft.VisualStudio.Component.VC.14.44.17.14.ATL "
+    )
+  run(dest_dir+"/.packages/vs_buildtools.exe --wait --passive --addProductLang en-US --add " + components)
 
   for fn in microsoft_retry:
     fn(False)
@@ -613,7 +640,7 @@ else:
     make_directory_symlink(openxr_dest_folder+'/openxr_loader_windows/Win32', openxr_dest_folder+'/win32')
     make_directory_symlink(openxr_dest_folder+'/openxr_loader_windows/x64', openxr_dest_folder+'/win64')
     make_directory_symlink(openxr_dest_folder+'/openxr_loader_windows/ARM64_uwp', openxr_dest_folder+'/win-arm64')
-    msvc_dir = dest_dir + '/vc2022_17.14.4/bin/Hostx64/x64'
+    msvc_dir = dest_dir + '/' + (_DetectedVcDirName or 'vc2022_17.14.4') + '/bin/Hostx64/x64'
     openxr_loader = openxr_dest_folder+'/win-arm64/bin/openxr_loader.dll'
     _build_forwarder(openxr_loader, 'msvcp140.dll', openxr_dest_folder+'/win-arm64/bin/msvcp140_app.dll', msvc_dir)
     _build_forwarder(openxr_loader, 'vcruntime140.dll', openxr_dest_folder+'/win-arm64/bin/vcruntime140_app.dll', msvc_dir)
@@ -791,6 +818,12 @@ if pathlib.Path("prog").exists():
       fd.write('FmodStudio = 2.xx.xx ;\n')
     else:
       fd.write('FmodStudio = none ;\n')
+    # pin the detected SDK/toolset versions so Jam picks the same ones this
+    # script linked (defaults.jam ?= values only apply when these are unset)
+    if _DetectedWinSdkUpdateVer and _DetectedWinSdkUpdateVer != '19041':
+      fd.write('WinSdkUpdateVer = {0} ;\n'.format(_DetectedWinSdkUpdateVer))
+    if _DetectedVCUpdateVer and not _DetectedVCUpdateVer.startswith('17.14'):
+      fd.write('VCUpdateVer = {0} ;\n'.format(_DetectedVCUpdateVer))
     fd.close()
 
 

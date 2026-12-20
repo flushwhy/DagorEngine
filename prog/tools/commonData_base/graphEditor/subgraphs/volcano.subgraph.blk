@@ -1,0 +1,1053 @@
+graphTextureWidth:i=1024
+graphTextureHeight:i=1024
+graphTextureDepth:i=1024
+graphTextureType:t="R16F"
+graphTextureWrap:t="wrap"
+
+node{
+  id:i=8
+  x:r=1700
+  y:r=360
+  templateUid:t="7ad1c0b7-7365-44b1-8ac8-14bb177b41eb"
+  descName:t="subgraph out"
+
+  pin{
+    name:t="subgraph out"
+    role:t="in"
+    types:t="texture2D"
+  }
+
+  property{
+    name:t="name"
+    val:t="height"
+  }
+}
+
+node{
+  id:i=13
+  x:r=-300
+  y:r=360
+  templateUid:t="f63a710d-1030-4c0f-afda-7d79d86ebe13"
+  descName:t="subgraph in: float"
+
+  pin{
+    name:t="subgraph in"
+    role:t="out"
+    types:t="float"
+  }
+
+  property{
+    name:t="name"
+    val:t="height (0-1) [D:1]"
+  }
+}
+
+node{
+  id:i=6
+  x:r=1700
+  y:r=440
+  templateUid:t="7ad1c0b7-7365-44b1-8ac8-14bb177b41eb"
+  descName:t="subgraph out"
+
+  pin{
+    name:t="subgraph out"
+    role:t="in"
+    types:t="texture2D"
+  }
+
+  property{
+    name:t="name"
+    val:t="mask"
+  }
+}
+
+node{
+  id:i=12
+  x:r=-300
+  y:r=440
+  templateUid:t="f63a710d-1030-4c0f-afda-7d79d86ebe13"
+  descName:t="subgraph in: float"
+
+  pin{
+    name:t="subgraph in"
+    role:t="out"
+    types:t="float"
+  }
+
+  property{
+    name:t="name"
+    val:t="size (32-1) [D:22]"
+  }
+}
+
+node{
+  id:i=15
+  x:r=-300
+  y:r=520
+  templateUid:t="f63a710d-1030-4c0f-afda-7d79d86ebe13"
+  descName:t="subgraph in: float"
+
+  pin{
+    name:t="subgraph in"
+    role:t="out"
+    types:t="float"
+  }
+
+  property{
+    name:t="name"
+    val:t="ring width [D:0.0001]"
+  }
+}
+
+node{
+  id:i=10
+  x:r=-300
+  y:r=640
+  templateUid:t="f63a710d-1030-4c0f-afda-7d79d86ebe13"
+  descName:t="subgraph in: float"
+
+  pin{
+    name:t="subgraph in"
+    role:t="out"
+    types:t="float"
+  }
+
+  property{
+    name:t="name"
+    val:t="X offset"
+  }
+}
+
+node{
+  id:i=11
+  x:r=-300
+  y:r=720
+  templateUid:t="f63a710d-1030-4c0f-afda-7d79d86ebe13"
+  descName:t="subgraph in: float"
+
+  pin{
+    name:t="subgraph in"
+    role:t="out"
+    types:t="float"
+  }
+
+  property{
+    name:t="name"
+    val:t="Y offset"
+  }
+}
+
+node{
+  id:i=3
+  x:r=-300
+  y:r=800
+  templateUid:t="f63a710d-1030-4c0f-afda-7d79d86ebe13"
+  descName:t="subgraph in: float"
+
+  pin{
+    name:t="subgraph in"
+    role:t="out"
+    types:t="float"
+  }
+
+  property{
+    name:t="name"
+    val:t="slope factor (0-1) [D:0.95]"
+  }
+}
+
+node{
+  id:i=14
+  x:r=-300
+  y:r=880
+  templateUid:t="f63a710d-1030-4c0f-afda-7d79d86ebe13"
+  descName:t="subgraph in: float"
+
+  pin{
+    name:t="subgraph in"
+    role:t="out"
+    types:t="float"
+  }
+
+  property{
+    name:t="name"
+    val:t="slope distance [D:0.15]"
+  }
+}
+
+node{
+  id:i=18
+  x:r=-300
+  y:r=960
+  templateUid:t="294a1b67-bb88-45e3-b2eb-ba1a4036dc7c"
+  descName:t="subgraph in: int"
+
+  pin{
+    name:t="subgraph in"
+    role:t="out"
+    types:t="int"
+  }
+
+  property{
+    name:t="name"
+    val:t="detail size [D:12]"
+  }
+}
+
+node{
+  id:i=16
+  x:r=-300
+  y:r=1040
+  templateUid:t="f63a710d-1030-4c0f-afda-7d79d86ebe13"
+  descName:t="subgraph in: float"
+
+  pin{
+    name:t="subgraph in"
+    role:t="out"
+    types:t="float"
+  }
+
+  property{
+    name:t="name"
+    val:t="detail filter [D:0.05]"
+  }
+}
+
+node{
+  id:i=17
+  x:r=-300
+  y:r=1120
+  templateUid:t="f63a710d-1030-4c0f-afda-7d79d86ebe13"
+  descName:t="subgraph in: float"
+
+  pin{
+    name:t="subgraph in"
+    role:t="out"
+    types:t="float"
+  }
+
+  property{
+    name:t="name"
+    val:t="detail intensity [D:0.02]"
+  }
+}
+
+node{
+  id:i=0
+  x:r=60
+  y:r=440
+  templateUid:t="076ff236-6cb9-47fa-9fe5-ae57131cd417"
+  descName:t="paraboloid"
+  plugin:t="shader_editor"
+
+  pin{
+    name:t="out"
+    role:t="out"
+    types:t="texture2D"
+  }
+
+  pin{
+    name:t="inv_scale"
+    role:t="in"
+    types:t="float"
+    data{
+      blk_code:t="%inv_scale%"
+      code:t="%inv_scale%"
+    }
+  }
+
+  property{
+    name:t="inv_scale"
+    val:t="20.0"
+  }
+
+  property{
+    name:t="texture width"
+    val:t="parent size"
+  }
+
+  property{
+    name:t="texture height"
+    val:t="width"
+  }
+
+  property{
+    name:t="texture type"
+    val:t="parent type"
+  }
+
+  property{
+    name:t="texture wrap"
+    val:t="parent wrap"
+  }
+}
+
+node{
+  id:i=1
+  x:r=900
+  y:r=440
+  templateUid:t="80411773-8295-4823-8299-0f945e094f98"
+  descName:t="slope"
+  plugin:t="shader_editor"
+
+  pin{
+    name:t="tex"
+    role:t="in"
+    types:t="texture2D"
+  }
+
+  pin{
+    name:t="dist"
+    role:t="in"
+    types:t="float"
+    data{
+      blk_code:t="%dist%"
+      code:t="%dist%"
+    }
+  }
+
+  pin{
+    name:t="out"
+    role:t="out"
+    types:t="texture2D"
+  }
+
+  pin{
+    name:t="mult"
+    role:t="in"
+    types:t="float"
+    data{
+      blk_code:t="%mult%"
+      code:t="%mult%"
+    }
+  }
+
+  property{
+    name:t="dist"
+    val:t="0.0001"
+  }
+
+  property{
+    name:t="mult"
+    val:t="1.0"
+  }
+
+  property{
+    name:t="texture width"
+    val:t="parent size"
+  }
+
+  property{
+    name:t="texture height"
+    val:t="width"
+  }
+
+  property{
+    name:t="texture type"
+    val:t="parent type"
+  }
+
+  property{
+    name:t="texture wrap"
+    val:t="parent wrap"
+  }
+}
+
+node{
+  id:i=2
+  x:r=620
+  y:r=440
+  templateUid:t="67fe72b0-9388-4930-8c46-21a3c57c0e63"
+  descName:t="threshold"
+  plugin:t="shader_editor"
+
+  pin{
+    name:t="out"
+    role:t="out"
+    types:t="texture2D"
+  }
+
+  pin{
+    name:t="texture"
+    role:t="in"
+    types:t="texture2D"
+  }
+
+  pin{
+    name:t="y"
+    role:t="out"
+    types:t="float"
+    data{
+      code:t="$vec$.y"
+    }
+  }
+
+  pin{
+    name:t="z"
+    role:t="out"
+    types:t="float"
+    data{
+      code:t="$vec$.z"
+    }
+  }
+
+  pin{
+    name:t="w"
+    role:t="out"
+    types:t="float"
+    data{
+      code:t="$vec$.w"
+    }
+  }
+
+  pin{
+    name:t="threshold"
+    role:t="in"
+    types:t="float"
+    data{
+      blk_code:t="%threshold%"
+      code:t="%threshold%"
+    }
+  }
+
+  property{
+    name:t="threshold"
+    val:t="0.1"
+  }
+
+  property{
+    name:t="texture width"
+    val:t="parent size"
+  }
+
+  property{
+    name:t="texture height"
+    val:t="width"
+  }
+
+  property{
+    name:t="texture type"
+    val:t="parent type"
+  }
+
+  property{
+    name:t="texture wrap"
+    val:t="parent wrap"
+  }
+}
+
+node{
+  id:i=4
+  x:r=1380
+  y:r=500
+  templateUid:t="d9375f8d-1e9f-4c5e-b35b-454c94db0cf0"
+  descName:t="pseudo DLA"
+
+  pin{
+    name:t="mask"
+    role:t="in"
+    types:t="texture2D"
+  }
+
+  pin{
+    name:t="noise"
+    role:t="in"
+    types:t="texture2D"
+  }
+
+  pin{
+    name:t="res"
+    role:t="out"
+    types:t="texture2D"
+  }
+
+  pin{
+    name:t="shape_height"
+    role:t="in"
+    types:t="float"
+    data{
+      blk_code:t="%shape_height%"
+    }
+  }
+
+  pin{
+    name:t="slope_factor"
+    role:t="in"
+    types:t="float"
+    data{
+      blk_code:t="%slope_factor%"
+    }
+  }
+
+  pin{
+    name:t="slope_distance"
+    role:t="in"
+    types:t="float"
+    data{
+      blk_code:t="%slope_distance%"
+    }
+  }
+
+  pin{
+    name:t="slope_detail_filter"
+    role:t="in"
+    types:t="float"
+    data{
+      blk_code:t="%slope_detail_filter%"
+    }
+  }
+
+  pin{
+    name:t="slope_detail_intensity"
+    role:t="in"
+    types:t="float"
+    data{
+      blk_code:t="%slope_detail_intensity%"
+    }
+  }
+
+  pin{
+    name:t="height_offset"
+    role:t="in"
+    types:t="float"
+    data{
+      blk_code:t="%height_offset%"
+    }
+  }
+
+  pin{
+    name:t="iterations"
+    role:t="in"
+    types:t="int"
+    data{
+      blk_code:t="%iterations%"
+    }
+  }
+
+  property{
+    name:t="shape_height"
+    val:t="1.0"
+  }
+
+  property{
+    name:t="slope_factor"
+    val:t="0.95"
+  }
+
+  property{
+    name:t="slope_distance"
+    val:t="0.15"
+  }
+
+  property{
+    name:t="slope_detail_filter"
+    val:t="0.05"
+  }
+
+  property{
+    name:t="slope_detail_intensity"
+    val:t="0.02"
+  }
+
+  property{
+    name:t="height_offset"
+    val:t="0.01"
+  }
+
+  property{
+    name:t="iterations"
+    val:t="8"
+  }
+
+  property{
+    name:t="texture width"
+    val:t="parent size"
+  }
+
+  property{
+    name:t="texture height"
+    val:t="width"
+  }
+
+  property{
+    name:t="texture type"
+    val:t="parent type"
+  }
+
+  property{
+    name:t="texture wrap"
+    val:t="parent wrap"
+  }
+}
+
+node{
+  id:i=5
+  x:r=1160
+  y:r=560
+  templateUid:t="266e720e-c600-4074-b36b-dd175f9d8ab5"
+  descName:t="tileable perlin"
+
+  pin{
+    name:t="res"
+    role:t="out"
+    types:t="texture2D"
+  }
+
+  pin{
+    name:t="octaves"
+    role:t="in"
+    types:t="int"
+    data{
+      blk_code:t="%octaves%"
+    }
+  }
+
+  pin{
+    name:t="persistence"
+    role:t="in"
+    types:t="float"
+    data{
+      blk_code:t="%persistence%"
+    }
+  }
+
+  pin{
+    name:t="frequency"
+    role:t="in"
+    types:t="int"
+    data{
+      blk_code:t="%frequency%"
+    }
+  }
+
+  pin{
+    name:t="scale"
+    role:t="in"
+    types:t="float"
+    data{
+      blk_code:t="%scale%"
+    }
+  }
+
+  pin{
+    name:t="ofs"
+    role:t="in"
+    types:t="float2"
+    data{
+      blk_code:t="%offset X%, %offset Y%"
+    }
+  }
+
+  property{
+    name:t="octaves"
+    val:t="4"
+  }
+
+  property{
+    name:t="persistence"
+    val:t="0.5"
+  }
+
+  property{
+    name:t="frequency"
+    val:t="12"
+  }
+
+  property{
+    name:t="scale"
+    val:t="1.0"
+  }
+
+  property{
+    name:t="offset X"
+    val:t="0.0"
+  }
+
+  property{
+    name:t="offset Y"
+    val:t="0.0"
+  }
+
+  property{
+    name:t="texture width"
+    val:t="parent size"
+  }
+
+  property{
+    name:t="texture height"
+    val:t="width"
+  }
+
+  property{
+    name:t="texture type"
+    val:t="parent type"
+  }
+
+  property{
+    name:t="texture wrap"
+    val:t="parent wrap"
+  }
+}
+
+node{
+  id:i=7
+  x:r=1220
+  y:r=360
+  templateUid:t="7e42c5b6-5dc3-41b9-868e-e74fd8d3e3b0"
+  descName:t="tex_from_scalar"
+  plugin:t="shader_editor"
+
+  pin{
+    name:t="out"
+    role:t="out"
+    types:t="texture2D"
+  }
+
+  pin{
+    name:t="externVal"
+    role:t="in"
+    types:t="float"
+    data{
+      blk_code:t="%externVal%"
+      code:t="%externVal%"
+    }
+  }
+
+  property{
+    name:t="externVal"
+    val:t="1.0"
+  }
+
+  property{
+    name:t="texture width"
+    val:t="parent size"
+  }
+
+  property{
+    name:t="texture height"
+    val:t="width"
+  }
+
+  property{
+    name:t="texture type"
+    val:t="parent type"
+  }
+
+  property{
+    name:t="texture wrap"
+    val:t="parent wrap"
+  }
+}
+
+node{
+  id:i=9
+  x:r=320
+  y:r=440
+  templateUid:t="c5f50c5a-69c9-4c60-b224-578f30037f32"
+  descName:t="uv_transform"
+  plugin:t="shader_editor"
+
+  pin{
+    name:t="out"
+    role:t="out"
+    types:t="texture2D"
+  }
+
+  pin{
+    name:t="tex"
+    role:t="in"
+    types:t="texture2D"
+  }
+
+  pin{
+    name:t="uv_mul"
+    role:t="in"
+    types:t="float"
+    data{
+      blk_code:t="%uv_mul%"
+      code:t="%uv_mul%"
+    }
+  }
+
+  pin{
+    name:t="u_add"
+    role:t="in"
+    types:t="float"
+    data{
+      blk_code:t="%u_add%"
+      code:t="%u_add%"
+    }
+  }
+
+  pin{
+    name:t="v_add"
+    role:t="in"
+    types:t="float"
+    data{
+      blk_code:t="%v_add%"
+      code:t="%v_add%"
+    }
+  }
+
+  property{
+    name:t="uv_mul"
+    val:t="1.0"
+  }
+
+  property{
+    name:t="u_add"
+    val:t="0.0"
+  }
+
+  property{
+    name:t="v_add"
+    val:t="0.0"
+  }
+
+  property{
+    name:t="texture width"
+    val:t="parent size"
+  }
+
+  property{
+    name:t="texture height"
+    val:t="width"
+  }
+
+  property{
+    name:t="texture type"
+    val:t="parent type"
+  }
+
+  property{
+    name:t="texture wrap"
+    val:t="parent wrap"
+  }
+}
+
+node{
+  id:i=19
+  x:r=1140
+  y:r=440
+  templateUid:t="67fe72b0-9388-4930-8c46-21a3c57c0e63"
+  descName:t="threshold"
+  plugin:t="shader_editor"
+
+  pin{
+    name:t="out"
+    role:t="out"
+    types:t="texture2D"
+  }
+
+  pin{
+    name:t="texture"
+    role:t="in"
+    types:t="texture2D"
+  }
+
+  pin{
+    name:t="y"
+    role:t="out"
+    types:t="float"
+    data{
+      code:t="$vec$.y"
+    }
+  }
+
+  pin{
+    name:t="z"
+    role:t="out"
+    types:t="float"
+    data{
+      code:t="$vec$.z"
+    }
+  }
+
+  pin{
+    name:t="w"
+    role:t="out"
+    types:t="float"
+    data{
+      code:t="$vec$.w"
+    }
+  }
+
+  pin{
+    name:t="threshold"
+    role:t="in"
+    types:t="float"
+    data{
+      blk_code:t="%threshold%"
+      code:t="%threshold%"
+    }
+  }
+
+  property{
+    name:t="threshold"
+    val:t="0.1"
+  }
+
+  property{
+    name:t="texture width"
+    val:t="parent size"
+  }
+
+  property{
+    name:t="texture height"
+    val:t="width"
+  }
+
+  property{
+    name:t="texture type"
+    val:t="parent type"
+  }
+
+  property{
+    name:t="texture wrap"
+    val:t="parent wrap"
+  }
+}
+
+edge{
+  id:i=0
+  elemA:i=2
+  pinA:i=0
+  elemB:i=1
+  pinB:i=0
+}
+
+edge{
+  id:i=1
+  elemA:i=2
+  pinA:i=1
+  elemB:i=9
+  pinB:i=0
+}
+
+edge{
+  id:i=2
+  elemA:i=3
+  pinA:i=0
+  elemB:i=4
+  pinB:i=4
+}
+
+edge{
+  id:i=4
+  elemA:i=5
+  pinA:i=0
+  elemB:i=4
+  pinB:i=1
+}
+
+edge{
+  id:i=5
+  elemA:i=4
+  pinA:i=2
+  elemB:i=6
+  pinB:i=0
+}
+
+edge{
+  id:i=6
+  elemA:i=0
+  pinA:i=0
+  elemB:i=9
+  pinB:i=1
+}
+
+edge{
+  id:i=7
+  elemA:i=7
+  pinA:i=0
+  elemB:i=8
+  pinB:i=0
+}
+
+edge{
+  id:i=8
+  elemA:i=10
+  pinA:i=0
+  elemB:i=9
+  pinB:i=3
+}
+
+edge{
+  id:i=9
+  elemA:i=11
+  pinA:i=0
+  elemB:i=9
+  pinB:i=4
+}
+
+edge{
+  id:i=10
+  elemA:i=12
+  pinA:i=0
+  elemB:i=0
+  pinB:i=1
+}
+
+edge{
+  id:i=11
+  elemA:i=13
+  pinA:i=0
+  elemB:i=7
+  pinB:i=1
+}
+
+edge{
+  id:i=12
+  elemA:i=14
+  pinA:i=0
+  elemB:i=4
+  pinB:i=5
+}
+
+edge{
+  id:i=13
+  elemA:i=15
+  pinA:i=0
+  elemB:i=1
+  pinB:i=1
+}
+
+edge{
+  id:i=14
+  elemA:i=16
+  pinA:i=0
+  elemB:i=4
+  pinB:i=6
+}
+
+edge{
+  id:i=15
+  elemA:i=17
+  pinA:i=0
+  elemB:i=4
+  pinB:i=7
+}
+
+edge{
+  id:i=16
+  elemA:i=18
+  pinA:i=0
+  elemB:i=5
+  pinB:i=3
+}
+
+edge{
+  id:i=17
+  elemA:i=19
+  pinA:i=0
+  elemB:i=4
+  pinB:i=0
+}
+
+edge{
+  id:i=18
+  elemA:i=1
+  pinA:i=2
+  elemB:i=19
+  pinB:i=1
+}

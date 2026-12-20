@@ -1,0 +1,136 @@
+
+raw_entity_creation {
+  params {
+    _pos_29481:p4 = 0.0, 0.0, 0.0, 0.0
+    _up_28576:p4 = 0.0, 0.0, 0.0, 0.0
+    _forward_16414:p4 = 0.0, 0.0, 0.0, 0.0
+    _place_type_6:r = 0.0
+    _entity_name_index_47879:r = 0.0
+    _entity_seed_27081:r = 0.0
+    _scale_20861:p3 = 1.0, 1.0, 1.0
+    _entities_count_64123:i = 0
+  }
+  inputs:i=0
+  shaderPreMain:t="""
+    // [[mrt_outputs_decl]]
+
+    cbuffer global {
+      float4 _pos_29481;
+      float4 _up_28576;
+      float4 _forward_16414;
+      float _place_type_6;
+      float _entity_name_index_47879;
+      float _entity_seed_27081;
+      float3 _scale_20861;
+      int _entities_count_64123;
+    };
+  """
+  shaderCode:t="""
+  InputStruct_raw_entity_creation _in;
+  _in.pos = input.pos;
+  _in.tc = input.tc;
+  // [[particle_fields_initialization]]
+  _in._pos_29481 = _pos_29481; // float4(0.0, 0.0, 0.0, 0.0)
+  _in._up_28576 = _up_28576; // float4(0.0, 0.0, 0.0, 0.0)
+  _in._forward_16414 = _forward_16414; // float4(0.0, 0.0, 0.0, 0.0)
+  _in._place_type_6 = _place_type_6; // 0.0
+  _in._entity_name_index_47879 = _entity_name_index_47879; // 0.0
+  _in._entity_seed_27081 = _entity_seed_27081; // 0.0
+  _in._scale_20861 = _scale_20861; // float3(1.0, 1.0, 1.0)
+  _in._entities_count_64123 = _entities_count_64123; // 0
+
+
+  OutputStruct_raw_entity_creation _out;
+  _out.col0 = float4(0.0, 0.0, 0.0, 0.0);
+
+  _function_raw_entity_creation(_in, _out);
+  result.col0 = _out.col0;
+
+  """
+  substitutions {
+    mrt_outputs_decl:t="""
+
+ float4 col0:SV_Target0;  """
+    shader_function:t="""
+
+
+  void _function_raw_entity_creation(InputStruct_raw_entity_creation _in, out OutputStruct_raw_entity_creation _out) {
+
+  float _v_0_1 = _in._pos_29481.x;
+  float _v_0_2 = _in._pos_29481.y;
+  float _v_0_3 = _in._pos_29481.z;
+  float _v_1_1 = _in._up_28576.x;
+  float _v_1_2 = _in._up_28576.y;
+  float _v_1_3 = _in._up_28576.z;
+  float _v_2_1 = _in._forward_16414.x;
+  float _v_2_2 = _in._forward_16414.y;
+  float _v_2_3 = _in._forward_16414.z;
+  int _v_3_0 = int(_in.tc.x / ddx_fine(_in.tc.x) + 0.125);
+  float4 _v_4_4 = float4(_v_0_1, _v_0_2, _v_0_3, _v_1_1);
+  int _v_7_0 = int(_in.tc.x / ddx_fine(_in.tc.x) + 0.125);
+  int _v_7_1 = int(_in.tc.y / ddy_fine(_in.tc.y) + 0.125);
+  float _v_12_1 = float4(_in._scale_20861, 0.0).x;
+  float _v_12_2 = float4(_in._scale_20861, 0.0).y;
+  float _v_12_3 = float4(_in._scale_20861, 0.0).z;
+  int _v_13_1 = abs(_in._entities_count_64123);
+  float4 _v_15_0 = float4(0.0, 0.0, 0.0, 0.0);
+  int _v_16_0 = int(_in.tc.x / ddx_fine(_in.tc.x) + 0.125);
+  int _v_16_1 = int(_in.tc.y / ddy_fine(_in.tc.y) + 0.125);
+  int _v_17_0 = -1;
+  int _v_18_0 = int(1.0 / ddx_fine(_in.tc.x) + 0.125);
+  int _v_20_0 = 4;
+  float4 _v_23_4 = float4(_v_1_2, _v_1_3, _v_2_1, _v_2_2);
+  float4 _v_24_4 = float4(_v_2_3, _in._place_type_6, _in._entity_name_index_47879, _in._entity_seed_27081);
+  float _v_26_0 = 0.0;
+  int _v_28_0 = 4;
+  int _v_29_2 = (_v_3_0 % _v_28_0);
+  int _v_30_0 = 0;
+  int _v_31_0 = 1;
+  int _v_33_0 = 4;
+  int _v_35_0 = 2;
+  int _v_41_0 = 1;
+  int _v_42_0 = int(1.0 / ddx_fine(_in.tc.x) + 0.125);
+  int _v_44_0 = 4;
+  int _v_48_0 = 4;
+  int _v_51_0 = 1;
+  float4 _v_11_4 = float4(float(_v_13_1), float(_v_13_1), float(_v_13_1), float(_v_13_1));
+  int _v_19_2 = (_v_16_0 / (_v_20_0 == 0 ? 1 : _v_20_0));
+  float4 _v_25_4 = float4(_v_12_1, _v_12_2, _v_12_3, _v_26_0);
+  int _v_32_2 = (_v_18_0 / (_v_33_0 == 0 ? 1 : _v_33_0));
+  float4 _v_36_4 = ((_v_29_2 == _v_35_0) ? (_v_24_4) : (_v_25_4));
+  int _v_39_2 = (_v_16_1 * _v_32_2);
+  int _v_43_2 = (_v_7_0 / (_v_44_0 == 0 ? 1 : _v_44_0));
+  int _v_47_2 = (_v_42_0 / (_v_48_0 == 0 ? 1 : _v_48_0));
+  int _v_49_2 = (_v_7_1 * _v_47_2);
+  int _v_22_2 = (_v_19_2 + _v_39_2);
+  float4 _v_34_4 = ((_v_29_2 == _v_31_0) ? (_v_23_4) : (_v_36_4));
+  int _v_40_2 = (_v_22_2 - _v_41_0);
+  int _v_46_2 = (_v_43_2 + _v_49_2);
+  int _v_50_2 = (_v_46_2 - _v_51_0);
+  float4 _v_27_4 = ((_v_29_2 == _v_30_0) ? (_v_4_4) : (_v_34_4));
+  float4 _v_10_4 = ((_v_50_2 == _v_17_0) ? (_v_11_4) : (_v_27_4));
+  float4 _v_8_4 = ((_v_13_1 > _v_40_2) ? (_v_10_4) : (_v_15_0));
+  _out.col0 = _v_8_4;
+
+  }"""
+    structures_decl:t="""
+
+struct InputStruct_raw_entity_creation {
+  float4 pos;
+  float3 tc;
+  // [[particle_fields]]
+  float4 _pos_29481;
+  float4 _up_28576;
+  float4 _forward_16414;
+  float _place_type_6;
+  float _entity_name_index_47879;
+  float _entity_seed_27081;
+  float3 _scale_20861;
+  int _entities_count_64123;
+};
+struct OutputStruct_raw_entity_creation {
+  float4 col0;
+};
+"""
+  }
+}
