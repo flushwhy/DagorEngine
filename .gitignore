@@ -41,3 +41,4 @@ de3_settings.blk
 /games/**/develop/.asset-local/
 /games/**/shaders/_output-*/
 /games/**/shaders/shaders_sha~*/
+/imgui.ini
