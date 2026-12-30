@@ -1,0 +1,108 @@
+name: Dagor Studio CI
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "xmake.lua"
+      - "prog/tools/dagorStudio/**"
+      - "prog/dagorInclude/**"
+      - "prog/3rdPartyLibs/imgui/**"
+      - "prog/3rdPartyLibs/netImgui/nlohmann_json/**"
+      - ".github/workflows/dagor-studio-ci.yml"
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "xmake.lua"
+      - "prog/tools/dagorStudio/**"
+      - "prog/dagorInclude/**"
+      - "prog/3rdPartyLibs/imgui/**"
+      - "prog/3rdPartyLibs/netImgui/nlohmann_json/**"
+      - ".github/workflows/dagor-studio-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dagor-studio-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build and test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Install Xmake (macOS)
+        if: runner.os == 'macOS'
+        run: brew install xmake
+
+      - name: Install Xmake (Windows)
+        if: runner.os == 'Windows'
+        run: choco install xmake --yes --no-progress
+
+      - name: Configure without optional GPU SDKs
+        run: >-
+          xmake f -y
+          --nvapi=n
+          --ffx=n
+          --agility=n
+          --aftermath=n
+          --ags=n
+          --streamline=n
+
+      - name: Build Dagor Studio
+        run: xmake build dagor-studio
+
+      - name: Run editor self-tests
+        shell: bash
+        run: |
+          binary=$(find build -type f \
+            \( -name 'dagor-studio' -o -name 'dagor-studio.exe' \) \
+            -print -quit)
+          test -n "$binary"
+          "$binary" --self-test
+
+      - name: Run editor smoke test
+        shell: bash
+        run: |
+          binary=$(find build -type f \
+            \( -name 'dagor-studio' -o -name 'dagor-studio.exe' \) \
+            -print -quit)
+          test -n "$binary"
+          "$binary" --smoke-test
+
+  formatting:
+    name: Check Dagor Studio formatting (advisory)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Install clang-format
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes clang-format-18
+
+      - name: Check Dagor Studio files only
+        run: |
+          set +e
+          find prog/tools/dagorStudio -type f \( -name '*.cpp' -o -name '*.h' \) -print0 |
+            xargs -0 clang-format-18 --dry-run --Werror > /tmp/dagor-studio-format.log 2>&1
+          format_status=$?
+          if [ "$format_status" -ne 0 ]; then
+            echo "::warning::Existing Dagor Studio files need a separate formatting pass."
+            sed -n '1,40p' /tmp/dagor-studio-format.log
+            echo "Formatting diagnostics: $(wc -l < /tmp/dagor-studio-format.log)"
+          else
+            echo "Dagor Studio formatting check passed."
+          fi
+          exit 0
