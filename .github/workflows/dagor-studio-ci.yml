@@ -60,6 +60,10 @@ jobs:
 
           $xmake.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
+          # Xmake 3.0.3 adds Visual Studio 2026 detection.
+          xmake update 3.0.3
+          xmake --version
+
       - name: Set up the MSVC compiler
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
@@ -75,7 +79,7 @@ jobs:
           --aftermath=n
           --ags=n
           --streamline=n
-          --clangcl=y
+          --vs=2026
 
       - name: Build Dagor Studio
         run: xmake build dagor-studio

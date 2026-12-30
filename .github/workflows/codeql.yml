@@ -49,7 +49,6 @@ jobs:
           --aftermath=n
           --ags=n
           --streamline=n
-          --clangcl=y
 
       - name: Build Dagor Studio for CodeQL
         run: arch -arm64 xmake build dagor-studio
