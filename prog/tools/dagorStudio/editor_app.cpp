@@ -12,6 +12,7 @@ bool (*dgs_assertion_handler)(bool, const char *, int, const char *, const char 
 
 #include <algorithm>
 #include <cmath>
+#include <chrono>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
@@ -20,6 +21,12 @@ bool (*dgs_assertion_handler)(bool, const char *, int, const char *, const char 
 #include <filesystem>
 #include <string>
 #include <vector>
+
+static bool diag_enabled()
+{
+  const char *value = std::getenv("DAGOR_STUDIO_DIAG");
+  return value && std::strcmp(value, "1") == 0;
+}
 
 //--------------------------------------------------------------- logging ----
 static void log_v(std::vector<std::string> &dst, const char *fmt, va_list ap)
@@ -54,6 +61,18 @@ void EditorApp::asset_log(const char *fmt, ...)
   va_end(ap);
 }
 
+void EditorApp::new_scene()
+{
+  snapshot();
+  SceneDoc fresh;
+  fresh.reset();
+  static_cast<SceneState &>(doc) = std::move(static_cast<SceneState &>(fresh));
+  selected = 1;
+  animTime = 0;
+  animPlaying = animationPreview = false;
+  log("new scene");
+}
+
 void EditorApp::snapshot()
 {
   doc.snapshot();
@@ -78,6 +97,11 @@ void EditorApp::open_scene(const std::string &file)
   std::string err;
   if (doc.load_json(file, &err)) {
     selected = doc.nodes.empty() ? 0 : doc.nodes[0].id;
+    cam.topDown = doc.topDown;
+    cam.dist = doc.viewDistance;
+    for (int i = 0; i < 3; ++i) cam.target[i] = doc.viewTarget[i];
+    animTime = 0;
+    animPlaying = animationPreview = false;
     std::snprintf(scenePath, sizeof(scenePath), "%s", file.c_str());
     log("opened %s (%d nodes)", file.c_str(), (int)doc.nodes.size());
   } else {
@@ -88,6 +112,9 @@ void EditorApp::open_scene(const std::string &file)
 void EditorApp::save_scene(const std::string &file)
 {
   std::string err;
+  doc.topDown = cam.topDown;
+  doc.viewDistance = cam.dist;
+  for (int i = 0; i < 3; ++i) doc.viewTarget[i] = cam.target[i];
   if (doc.save_json(file, &err)) {
     std::snprintf(scenePath, sizeof(scenePath), "%s", file.c_str());
     log("saved %s", file.c_str());
@@ -98,13 +125,13 @@ void EditorApp::save_scene(const std::string &file)
 
 void EditorApp::reset_height()
 {
-  height.assign(HM_SIZE * HM_SIZE, 0.5f);
-  layer.assign(HM_SIZE * HM_SIZE, 0.0f);
+  doc.height.assign(HM_SIZE * HM_SIZE, 0.5f);
+  doc.layer.assign(HM_SIZE * HM_SIZE, 0.0f);
 }
 
 void EditorApp::apply_brush(int cx, int cy)
 {
-  if (height.empty()) return;
+  if (doc.height.empty()) return;
   float r = std::max(1.0f, brushRadius);
   float step = brushStrength * 0.035f;
   for (int y = cy - (int)r; y <= cy + (int)r; ++y) {
@@ -114,8 +141,8 @@ void EditorApp::apply_brush(int cx, int cy)
       float d = std::sqrt(dx * dx + dy * dy);
       if (d > r) continue;
       float w = std::pow(1.0f - d / r, std::max(0.1f, brushFalloff));
-      float &h = height[y * HM_SIZE + x];
-      float &l = layer[y * HM_SIZE + x];
+      float &h = doc.height[y * HM_SIZE + x];
+      float &l = doc.layer[y * HM_SIZE + x];
       switch (brush) {
         case BrushKind::Raise: h += step * w; break;
         case BrushKind::Lower: h -= step * w; break;
@@ -126,7 +153,7 @@ void EditorApp::apply_brush(int cx, int cy)
             for (int ox = -1; ox <= 1; ++ox) {
               int sx = std::clamp(x + ox, 0, HM_SIZE - 1);
               int sy = std::clamp(y + oy, 0, HM_SIZE - 1);
-              sum += height[sy * HM_SIZE + sx];
+              sum += doc.height[sy * HM_SIZE + sx];
               ++n;
             }
           h += (sum / n - h) * 0.5f * w;
@@ -140,29 +167,63 @@ void EditorApp::apply_brush(int cx, int cy)
   }
 }
 
+Node EditorApp::preview_node(const Node &node) const
+{
+  return animationPreview ? preview_node_at(node, animTime) : node;
+}
+
+Node EditorApp::preview_node_at(const Node &node, float time) const
+{
+  Node result = node;
+  float *values[] = {result.pos, result.rot, result.scale};
+  for (int t = 0; t < 3; ++t) {
+    const auto &keys = node.keys[t];
+    if (keys.empty()) continue;
+    const Keyframe *a = &keys.front(), *b = a;
+    for (const auto &k : keys) {
+      if (k.time <= time) a = &k;
+      if (k.time >= time) { b = &k; break; }
+      b = &k;
+    }
+    float f = b->time > a->time ? std::clamp((time - a->time) / (b->time - a->time), 0.0f, 1.0f) : 0.0f;
+    for (int i = 0; i < 3; ++i) values[t][i] = a->value[i] + f * (b->value[i] - a->value[i]);
+  }
+  return result;
+}
+
+void EditorApp::select_key(int track, int key)
+{
+  Node *n = doc.find(selected);
+  if (!n || track < 0 || track >= 3 || key < 0 || key >= (int)n->keys[track].size()) return;
+  timelineNode = selected; timelineTrack = track; timelineKey = key;
+  animTime = n->keys[track][key].time;
+  animPlaying = false; animationPreview = true;
+}
+
+void EditorApp::set_position_key(int key, const std::array<float, 3> &position)
+{
+  Node *n = doc.find(selected);
+  if (n && key >= 0 && key < (int)n->keys[0].size()) n->keys[0][key].value = position;
+}
+
+void EditorApp::advance_animation(float dt)
+{
+  if (!animPlaying || workspace != Workspace::Animation) return;
+  animationPreview = true;
+  float duration = std::max(0.01f, doc.duration);
+  float old = animTime;
+  float end = old + std::max(0.0f, dt);
+  for (const auto &event : doc.events) {
+    bool crossed = end < duration ? event.time > old && event.time <= end
+      : event.time > old || event.time <= std::fmod(end, duration);
+    if (crossed) log("Notify: %s (%.2fs)", event.name.c_str(), event.time);
+  }
+  animTime = std::fmod(end, duration);
+}
+
 void EditorApp::launch_game()
 {
-  namespace fs = std::filesystem;
-  fs::path project(projectDir);
-  fs::path repo = project.parent_path().parent_path();
-  if (repo.empty()) repo = ".";
-#if defined(_WIN32)
-  fs::path exe = repo / "build/windows/x64/release/black_powder.exe";
-#else
-  fs::path exe = repo / "build/linux/x86_64/release/black_powder";
-#endif
-  if (!fs::exists(exe)) {
-    output("play failed: %s not built", exe.string().c_str());
-    return;
-  }
-  std::string cmd;
-#if defined(_WIN32)
-  cmd = "start \"Dagor Studio - game\" /D \"" + project.string() + "\" \"" + exe.string() + "\"";
-#else
-  cmd = "(cd \"" + project.string() + "\" && \"" + exe.string() + "\") &";
-#endif
-  int rc = std::system(cmd.c_str());
-  output("F5 play: %s (system rc=%d)", exe.string().c_str(), rc);
+  output("play is not configured for this workspace");
 }
 
 //------------------------------------------------------------ imgui glue ----
@@ -219,7 +280,16 @@ static void feed_input()
   Vector2 rawMouse = GetMousePosition();
   ImVec2 mp(rawMouse.x, rawMouse.y);
   io.DisplaySize = ImVec2((float)GetScreenWidth(), (float)GetScreenHeight());
-  io.DisplayFramebufferScale = ImVec2(1, 1);
+  int screenWidth = GetScreenWidth();
+  int screenHeight = GetScreenHeight();
+  int renderWidth = GetRenderWidth();
+  int renderHeight = GetRenderHeight();
+  if (screenWidth > 0 && screenHeight > 0 && renderWidth > 0 && renderHeight > 0) {
+    io.DisplayFramebufferScale = ImVec2((float)renderWidth / (float)screenWidth,
+                                         (float)renderHeight / (float)screenHeight);
+  } else {
+    io.DisplayFramebufferScale = ImVec2(1, 1);
+  }
   io.DeltaTime = GetFrameTime();
   io.MousePos = mp;
   io.MouseDown[0] = IsMouseButtonDown(MOUSE_BUTTON_LEFT);
@@ -268,50 +338,75 @@ static void render_draw_data(ImDrawData *dd)
 {
   if (!dd || !dd->Valid) return;
   static int renderDiag = 0;
-  if (std::getenv("DAGOR_STUDIO_DIAG") && ++renderDiag <= 4) {
+  if (diag_enabled() && ++renderDiag <= 4) {
     std::printf("diag render start lists=%d\n", dd->CmdListsCount);
     fflush(stdout);
   }
+  rlDrawRenderBatchActive();
   rlDisableDepthTest();
-  int screenH = GetScreenHeight();
+  rlDisableBackfaceCulling();
+  const ImVec2 clipOff = dd->DisplayPos;
+  const ImVec2 clipScale = dd->FramebufferScale;
+  const int fbW = (int)(dd->DisplaySize.x * clipScale.x);
+  const int fbH = (int)(dd->DisplaySize.y * clipScale.y);
+  if (fbW <= 0 || fbH <= 0) {
+    rlEnableBackfaceCulling();
+    rlEnableDepthTest();
+    return;
+  }
   for (int i = 0; i < dd->CmdListsCount; ++i) {
     const ImDrawList *dl = dd->CmdLists[i];
     const ImDrawVert *vb = dl->VtxBuffer.Data;
     const ImDrawIdx *ib = dl->IdxBuffer.Data;
     for (const ImDrawCmd &cmd : dl->CmdBuffer) {
       if (cmd.UserCallback) {
+        rlDrawRenderBatchActive();
+        rlDisableScissorTest();
         cmd.UserCallback(dl, &cmd);
+        rlDrawRenderBatchActive();
+        rlDisableDepthTest();
+        rlDisableBackfaceCulling();
         continue;
       }
-      int sx = (int)cmd.ClipRect.x;
-      int sy = screenH - (int)cmd.ClipRect.w;
-      int sw = (int)(cmd.ClipRect.z - cmd.ClipRect.x);
-      int sh = (int)(cmd.ClipRect.w - cmd.ClipRect.y);
+      ImVec2 clipMin((cmd.ClipRect.x - clipOff.x) * clipScale.x,
+                     (cmd.ClipRect.y - clipOff.y) * clipScale.y);
+      ImVec2 clipMax((cmd.ClipRect.z - clipOff.x) * clipScale.x,
+                     (cmd.ClipRect.w - clipOff.y) * clipScale.y);
+      clipMin.x = std::clamp(clipMin.x, 0.0f, (float)fbW);
+      clipMin.y = std::clamp(clipMin.y, 0.0f, (float)fbH);
+      clipMax.x = std::clamp(clipMax.x, 0.0f, (float)fbW);
+      clipMax.y = std::clamp(clipMax.y, 0.0f, (float)fbH);
+      if (clipMax.x <= clipMin.x || clipMax.y <= clipMin.y) continue;
+      int sx = (int)clipMin.x;
+      int sy = fbH - (int)clipMax.y;
+      int sw = (int)(clipMax.x - clipMin.x);
+      int sh = (int)(clipMax.y - clipMin.y);
       if (sw <= 0 || sh <= 0) continue;
+      rlDrawRenderBatchActive();
       rlEnableScissorTest();
       rlScissor(sx, sy, sw, sh);
-
-      unsigned int tex = (unsigned int)(size_t)cmd.GetTexID();
-      rlSetTexture(tex);
+      rlSetTexture((unsigned int)(size_t)cmd.GetTexID());
       rlBegin(RL_TRIANGLES);
       for (unsigned int e = 0; e < cmd.ElemCount; e += 3) {
-        const ImDrawVert &a = vb[ib[cmd.IdxOffset + e + 0]];
-        const ImDrawVert &b = vb[ib[cmd.IdxOffset + e + 1]];
-        const ImDrawVert &c = vb[ib[cmd.IdxOffset + e + 2]];
-        rlTexCoord2f(a.uv.x, a.uv.y); rlColor4ub(a.col & 255, (a.col >> 8) & 255, (a.col >> 16) & 255, a.col >> 24); rlVertex2f(a.pos.x, a.pos.y);
-        rlTexCoord2f(b.uv.x, b.uv.y); rlColor4ub(b.col & 255, (b.col >> 8) & 255, (b.col >> 16) & 255, b.col >> 24); rlVertex2f(b.pos.x, b.pos.y);
-        rlTexCoord2f(c.uv.x, c.uv.y); rlColor4ub(c.col & 255, (c.col >> 8) & 255, (c.col >> 16) & 255, c.col >> 24); rlVertex2f(c.pos.x, c.pos.y);
+        for (unsigned int k = 0; k < 3; ++k) {
+          const ImDrawVert &v = vb[cmd.VtxOffset + ib[cmd.IdxOffset + e + k]];
+          rlTexCoord2f(v.uv.x, v.uv.y);
+          rlColor4ub(v.col & 255, (v.col >> 8) & 255, (v.col >> 16) & 255, v.col >> 24);
+          rlVertex2f(v.pos.x, v.pos.y);
+        }
       }
       rlEnd();
+      rlDrawRenderBatchActive();
       rlDisableScissorTest();
     }
   }
-  if (std::getenv("DAGOR_STUDIO_DIAG") && renderDiag <= 4) {
+  rlSetTexture(0);
+  rlEnableBackfaceCulling();
+  rlEnableDepthTest();
+  if (diag_enabled() && renderDiag <= 4) {
     std::printf("diag render end\n");
     fflush(stdout);
   }
-  rlDrawRenderBatchActive();
-  rlEnableDepthTest();
 }
 
 static void setup_dock(EditorApp &app, ImGuiID dockspace)
@@ -340,15 +435,14 @@ static void setup_dock(EditorApp &app, ImGuiID dockspace)
 static void handle_shortcuts(EditorApp &app)
 {
   if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_N)) {
-    app.snapshot();
-    app.doc.reset();
-    app.selected = 1;
-    app.log("new scene");
+    app.new_scene();
   }
   if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_O)) app.open_scene(app.scenePath);
   if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_S)) app.save_scene(app.scenePath);
   if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Z)) app.undo();
   if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Y)) app.redo();
+  if (app.workspace == Workspace::Scene && !ImGui::GetIO().WantTextInput &&
+      ImGui::IsKeyPressed(ImGuiKey_V)) app.cam.topDown = !app.cam.topDown;
   if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_1)) app.workspace = Workspace::Scene;
   if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_2)) app.workspace = Workspace::Landscape;
   if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_3)) app.workspace = Workspace::Animation;
@@ -370,7 +464,7 @@ int run_editor(EditorApp &app, int argc, char **argv)
 {
   (void)argc;
   (void)argv;
-  SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT);
+  SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT | FLAG_WINDOW_HIGHDPI);
   InitWindow(1600, 900, "Dagor Studio - Phase 1");
   SetTargetFPS(60);
 
@@ -381,18 +475,66 @@ int run_editor(EditorApp &app, int argc, char **argv)
   io.ConfigDockingWithShift = false;
   io.BackendPlatformName = "raylib";
   io.BackendRendererName = "rlgl";
-  io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+  io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures | ImGuiBackendFlags_RendererHasVtxOffset;
+  const char *fontPaths[] = {"tools/dagor_cdk/commonData/fonts/dejaVuSans.ttf",
+                             "prog/tools/commonData_base/fonts/dejaVuSans.ttf"};
+  ImFontConfig fontConfig;
+  fontConfig.OversampleH = 3;
+  fontConfig.OversampleV = 2;
+  bool loadedFont = false;
+  for (const char *path : fontPaths) {
+    std::error_code ec;
+    if (std::filesystem::is_regular_file(path, ec)) {
+      loadedFont = io.Fonts->AddFontFromFileTTF(path, 15.0f, &fontConfig) != nullptr;
+      if (loadedFont) break;
+    }
+  }
+  if (!loadedFont) io.Fonts->AddFontDefault();
+  Vector2 dpi = GetWindowScaleDPI();
+  ImGui::GetStyle().FontScaleDpi = std::max(1.0f, std::max(dpi.x, dpi.y));
   app.log("Dagor Studio ready - default project: %s", app.projectDir.c_str());
 
+  int smokeFrame = 0;
+  int smokeResult = 0;
+  std::filesystem::path smokeDir;
+  if (app.smokeTest) {
+    smokeDir = std::filesystem::temp_directory_path() /
+      ("dagor-studio-smoke-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::create_directories(smokeDir);
+    app.selected = app.doc.add_node("Smoke box", "Box");
+    app.doc.find(app.selected)->pos[0] = 2;
+    app.doc.add_node("Smoke light", "Light");
+  }
+  static int diagFrame = 0;
   while (!WindowShouldClose()) {
+    ++diagFrame;
+    if (app.smokeTest) {
+      ++smokeFrame;
+      app.workspace = smokeFrame <= 6 ? Workspace::Scene : smokeFrame <= 12 ? Workspace::Landscape : Workspace::Animation;
+      if (smokeFrame == 7) {
+        app.snapshot(); app.brush = BrushKind::Raise;
+        for (int stroke=0;stroke<10;++stroke) app.apply_brush(32,32);
+        app.terrainWire = true;
+      }
+      if (smokeFrame == 13) {
+        Node *n = app.doc.find(app.selected);
+        if (n) {
+          n->keys[0] = {{0, {0,0,0}}, {1, {4,0,0}}};
+          app.doc.events.push_back({0.5f, "smoke_notify"});
+        }
+        app.animTime = 0.5f;
+      }
+    }
+    if (app.workspace != Workspace::Animation) { app.animationPreview = false; app.animPlaying = false; }
     feed_input();
+    if (app.smokeTest && smokeFrame >= 15 && smokeFrame <= 21) {
+      io.MousePos = app.smokeKeyScreen;
+      if (smokeFrame >= 18) { io.MousePos.x += 35; io.MousePos.y -= 12; }
+      io.MouseDown[0] = smokeFrame >= 16 && smokeFrame <= 20;
+    }
     ImGui::NewFrame();
     handle_shortcuts(app);
-    if (app.animPlaying && app.clip >= 0 && app.clip < (int)app.clips.size()) {
-      app.animTime += io.DeltaTime;
-      float dur = app.clips[app.clip].duration;
-      if (app.animTime > dur) app.animTime -= dur;
-    }
+    app.advance_animation(io.DeltaTime);
 
     draw_top_bar(app);
     ImGuiID dockspace = ImGui::DockSpaceOverViewport(
@@ -407,22 +549,21 @@ int run_editor(EditorApp &app, int argc, char **argv)
     else draw_animation_panel(app);
     draw_console_panel(app);
 
-    if (std::getenv("DAGOR_STUDIO_DIAG"))
+    if (diag_enabled() && diagFrame <= 4)
       for (ImGuiWindow *w : ImGui::GetCurrentContext()->Windows)
         std::printf("diag win %s active=%d hidden=%d collapsed=%d drawcmds=%d\n", w->Name,
                     (int)w->Active, (int)w->Hidden, (int)w->Collapsed,
                     (int)w->DrawList->CmdBuffer.size());
     ImGui::Render();
     const ImDrawData *dd = ImGui::GetDrawData();
-    printf("DisplaySize: %.0f %.0f\n", dd->DisplaySize.x, dd->DisplaySize.y);
-    printf("Fonts TexID: %p\n", (void*)ImGui::GetIO().Fonts->GetTexID());
-    printf("CmdLists: %d\n", dd->CmdListsCount);
-    int totalVtx = 0;
-    for (int i = 0; i < dd->CmdListsCount; ++i) totalVtx += dd->CmdLists[i]->VtxBuffer.size();
-    printf("TotalVtx: %d\n", totalVtx);
     update_textures(const_cast<ImDrawData*>(dd));
-    static int diagFrame = 0;
-    if (++diagFrame == 3 && std::getenv("DAGOR_STUDIO_DIAG")) {
+    if (diag_enabled() && diagFrame <= 4) {
+      std::printf("DisplaySize: %.0f %.0f\n", dd->DisplaySize.x, dd->DisplaySize.y);
+      std::printf("Fonts TexID: %p\n", (void *)(size_t)io.Fonts->TexRef.GetTexID());
+      std::printf("CmdLists: %d\n", dd->CmdListsCount);
+      std::printf("TotalVtx: %d\n", dd->TotalVtxCount);
+    }
+    if (diagFrame == 3 && diag_enabled()) {
       ImDrawData *dd = ImGui::GetDrawData();
       std::printf("diag valid=%d cmdlists=%d textures=%d\n", (int)dd->Valid,
                   dd->CmdListsCount, dd->Textures ? (int)dd->Textures->size() : -1);
@@ -454,13 +595,59 @@ int run_editor(EditorApp &app, int argc, char **argv)
     BeginDrawing();
     ClearBackground(Color{16, 18, 20, 255});
     render_draw_data(ImGui::GetDrawData());
-    if (std::getenv("DAGOR_STUDIO_DIAG")) DrawRectangle(100, 100, 200, 200, RED);
+    if (app.smokeTest && (smokeFrame == 6 || smokeFrame == 12 || smokeFrame == 24)) {
+      const char *name = smokeFrame == 6 ? "scene.png" : smokeFrame == 12 ? "landscape.png" : "animation.png";
+      rlDrawRenderBatchActive();
+      Image image = LoadImageFromScreen();
+      ExportImage(image, (smokeDir / name).string().c_str());
+      UnloadImage(image);
+      std::printf("smoke workspace: %s\n", name);
+    }
     EndDrawing();
+    if (app.smokeTest && smokeFrame >= 24) {
+      auto check = [&](bool ok, const char *label) {
+        std::printf("smoke %s: %s\n", label, ok ? "PASS" : "FAIL");
+        if (!ok) smokeResult = 1;
+      };
+      Node *n = app.doc.find(app.selected);
+      auto dragged = n->keys[0][1].value;
+      Node halfway = app.preview_node_at(*n, 0.5f);
+      check(std::fabs(halfway.pos[0] - dragged[0] * 0.5f) < 0.001f &&
+            std::fabs(halfway.pos[2] - dragged[2] * 0.5f) < 0.001f, "interpolation");
+      check(app.timelineNode == app.selected && app.timelineTrack == 0 && app.timelineKey == 1 &&
+            std::fabs(dragged[0] - 4.0f) + std::fabs(dragged[2]) > 0.01f, "3D key drag");
+      check(app.doc.undo_change() && std::fabs(app.doc.find(app.selected)->keys[0][1].value[0] - 4) < 0.001f &&
+            std::fabs(app.doc.find(app.selected)->keys[0][1].value[2]) < 0.001f, "key drag undo");
+      check(app.doc.redo_change() && app.doc.find(app.selected)->keys[0][1].value == dragged, "key drag redo");
+      app.animPlaying = true; app.animTime = 0.4f; app.advance_animation(0.2f);
+      check(!app.logs.empty() && app.logs.back().find("smoke_notify") != std::string::npos, "notify");
+      app.snapshot();
+      int id = app.doc.add_node("Round trip \"node\"", "Sphere");
+      check(app.doc.set_parent(id, app.selected), "reparent");
+      check(app.doc.undo_change() && !app.doc.find(id), "undo");
+      check(app.doc.redo_change() && app.doc.find(id), "redo");
+      app.snapshot();
+      app.doc.find(id)->name = "Renamed";
+      app.doc.find(id)->pos[1] = 7;
+      check(app.doc.undo_change() && app.doc.find(id)->pos[1] == 0, "transform undo");
+      check(app.doc.redo_change() && app.doc.find(id)->name == "Renamed", "rename redo");
+      app.snapshot();
+      app.doc.remove_node(id);
+      check(app.doc.undo_change() && app.doc.find(id), "delete undo");
+      std::string file = (smokeDir / "scene.json").string(), err;
+      check(app.doc.save_json(file, &err), "save");
+      SceneDoc loaded;
+      check(loaded.load_json(file, &err) && loaded.find(id) && loaded.find(id)->parent == app.selected &&
+            loaded.height == app.doc.height && loaded.events.size() == app.doc.events.size() &&
+            loaded.find(app.selected) && loaded.find(app.selected)->keys[0][1].value == dragged, "reload");
+      std::printf("smoke artifacts: %s\n", smokeDir.string().c_str());
+      break;
+    }
   }
 
   ImGui::DestroyContext();
   CloseWindow();
-  return 0;
+  return smokeResult;
 }
 
 int editor_self_test()
@@ -494,15 +681,14 @@ int editor_self_test()
   fs::remove(tmp);
 
   EditorApp app;
-  float h0 = app.height[32 * EditorApp::HM_SIZE + 32];
+  float h0 = app.doc.height[32 * EditorApp::HM_SIZE + 32];
   app.apply_brush(32, 32);
-  check(app.height[32 * EditorApp::HM_SIZE + 32] > h0);
+  check(app.doc.height[32 * EditorApp::HM_SIZE + 32] > h0);
   app.brush = BrushKind::Lower;
   app.apply_brush(32, 32);
-  check(app.height[32 * EditorApp::HM_SIZE + 32] <= h0 + 0.0001f);
+  check(app.doc.height[32 * EditorApp::HM_SIZE + 32] <= h0 + 0.0001f);
   app.animTime = 0.5f;
-  app.clip = 1;
-  check(app.clips[app.clip].duration > app.animTime);
+  check(app.doc.duration > app.animTime);
 
   std::printf("dagor-studio self-test: %s (%d checks)\n", failed ? "FAIL" : "PASS", checks);
   return failed ? 1 : 0;

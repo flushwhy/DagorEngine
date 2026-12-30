@@ -1,4 +1,4 @@
-# Building with Xmake (Windows x64, incremental scaffold)
+# Building with Xmake (Windows x64 and ARM64, incremental scaffold)
 
 `xmake.lua` at the repo root is an **incremental** port of the Jam build
 (`prog/_jBuild`). Jam remains the reference build and is untouched — read its
@@ -21,10 +21,10 @@ Useful config flags (all boolean, default `false` unless noted):
 | `--tools=yes` | enables tools staging (`xmake build stage_tools_data`) |
 | `--blkeditor=yes` | blkEditor intent on Windows; warns if `Scintilla.dll`/`Lexilla.dll` are missing |
 | `--dx12=yes` / `--vulkan=yes` | driver targets (not yet ported; options reserved) |
-| `--fmod/--nvapi/--ffx/--agility/--aftermath=yes` | optional vendor SDK integrations (default off; none are required) |
+| `--fmod/--nvapi/--ffx/--agility/--aftermath/--ags/--streamline=yes` | optional vendor SDK integrations (default off; none are required) |
 | `--clangcl=yes` | use clang-cl instead of MSVC |
 
-`xmake f -y` succeeds without Win 8.1 SDK, VS 2019, or any vendor SDK: it picks
+`xmake f -y` succeeds without Win 8.1 SDK, VS 2019, or any optional GPU vendor SDK: it picks
 the newest installed MSVC toolset and the newest installed Windows 10/11 SDK
 automatically (MSVC `cl.exe` + SDK are the only hard requirements).
 
@@ -38,43 +38,13 @@ Static libs, built from the exact Jamfile source lists / defines / include dirs:
   `daProfiler`, `gpuProfilerStub`, `buildStamp`
 
 All of the above **compile**; linking an executable against the core set still
-awaits `ioSys`/`perfMon` and their arc-lib deps (see the game-slice note).
+awaits `ioSys`/`perfMon` and their arc-lib dependencies.
 
 Global flags mirror `prog/_jBuild/windows/vc17-sets.jam` (Config=dev): static
 CRT (`/MT`), `/J`, `/EHsc`, `/GR-`, SSE4, `_TARGET_*` defines, `DAGOR_DBGLEVEL=1`,
 forced include `memory/dag_memBase.h`, base include dirs
 (`prog/dagorInclude`, `prog/1stPartyLibs`, `prog/3rdPartyLibs`, EASTL).
 `xmake release` == Jam `Config=dev`; `xmake debug` == Jam `Config=dbg`.
-
-## Game slice: Black Powder & Brass (`games/black_powder/`)
-
-Opt-in via `--games=y`:
-
-```sh
-xmake f --games=y -y
-xmake build black_powder black_powder_sim_test   # (build one target per command)
-xmake run black_powder_sim_test                  # 52-check pure-sim unit tests
-black_powder.exe --headless-sim                  # displayless full-run verify (PASS/FAIL)
-black_powder.exe                                 # windowed slice (run from games/black_powder so config/game.cfg is found)
-```
-
-Round 1 contents: Hub (Gunsmith kit-swap + Bounty Board with the `damp_powder`
-affix) -> seeded 3-room Strike (`entry -> combat -> boss`, deterministic
-`stitch_rooms`) -> boss (cone volley + charge/slam telegraphs) -> run summary ->
-Hub. Isometric camera (fixed 45° Camera2D), WASD + mouse aim, dash; all four
-class kit stubs playable (loaded barrels FSM, saber cleave w/ knockback, snare
-slow/pin zone, walking-baby-mortar pet with braced AoE lobs); 1 enemy archetype
-(melee + ranged variant); minimal HUD. Rendering = raylib (fetched by xmake,
-no vendor SDKs); the sim layer (`src/sim/`) is pure C++20 with zero engine
-coupling and unit-tested standalone.
-
-Engine integration: physTest's dep set (`kernel, baseUtil, math, osApiWrappers,
-startup` + `memory, daProfiler, gpuProfilerStub, buildStamp`) still cannot LINK
-standalone — the chain bottoms out in `ioSys`(+`dataBlock`, `hash`) and
-`perfMon`, which pull the arc libs (`zlib-ng`, `zstd`, `lzma-9.20`, `brotli`).
-The game therefore builds standalone this round; re-attach the engine with a
-single `add_deps(...)` in `games/black_powder/xmake.lua` once that closure is
-ported.
 
 ## physTest — first runnable target (scaffold, not yet linking)
 

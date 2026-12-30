@@ -1,4 +1,4 @@
-// Minimal daEditor3x workspace application.blk — Black Powder & Brass layout.
+// Minimal daEditor3x workspace application.blk.
  // Mandatory blocks per EditorWorkspace::loadFromBlk (prog/tools/libTools/EditorCore/ec_workspace.cpp):
  //   "SDK"  { sdk_folder, lib_folder, levels_folder, resource_database_folder, script_scheme_folder }
  //   "game" { game_folder, levels_bin_folder }

@@ -16,9 +16,23 @@ import shutil
 from urllib import request
 
 
-if len(sys.argv) != 2:
-  print('\nUsage: make_devtools.py DEVTOOLS_DEST_DIR\nexample: python3 make_devtools.py d:\\devtools\n')
+if len(sys.argv) < 2:
+  print('\nUsage: make_devtools.py DEVTOOLS_DEST_DIR [--ffx] [--agility] [--nvapi] [--aftermath] [--ags] [--streamline]\n')
   exit(1)
+
+optional_flags = set(sys.argv[2:])
+valid_flags = {'--ffx', '--agility', '--nvapi', '--aftermath', '--ags', '--streamline'}
+unknown_flags = optional_flags - valid_flags
+if unknown_flags:
+  print("\nERROR: Unknown option(s): {0}".format(', '.join(sorted(unknown_flags))))
+  exit(1)
+
+enable_ffx = '--ffx' in optional_flags
+enable_agility = '--agility' in optional_flags
+enable_nvapi = '--nvapi' in optional_flags
+enable_aftermath = '--aftermath' in optional_flags
+enable_ags = '--ags' in optional_flags
+enable_streamline = '--streamline' in optional_flags
 
 if sys.platform.startswith('darwin'):
   exit(exec(open(os.path.join(os.path.dirname(__file__), "make_devtools_macOS.py")).read()))
@@ -649,9 +663,9 @@ else:
 
 # FidelityFX-FSR2 compiler
 ffxsc_dest_folder = dest_dir+'/FidelityFX_SC'
-if pathlib.Path(ffxsc_dest_folder).exists():
+if enable_ffx and pathlib.Path(ffxsc_dest_folder).exists():
   print('=== FidelityFX_SC symlink found at {0}, skipping setup'.format(ffxsc_dest_folder))
-else:
+elif enable_ffx:
   download_url2('https://github.com/GPUOpen-Effects/FidelityFX-FSR2/archive/refs/tags/v2.2.1.zip', 'FidelityFX-FSR2.zip')
   with zipfile.ZipFile(os.path.normpath(dest_dir+'/.packages/FidelityFX-FSR2.zip'), 'r') as zip_file:
     zip_file.extractall(dest_dir+'/.packages/')
@@ -682,9 +696,9 @@ else:
 # Agility.SDK.1.619.3
 asdk_ver = '1.619.3'
 asdk_dest_folder = dest_dir+'/Agility.SDK.'+asdk_ver
-if pathlib.Path(asdk_dest_folder).exists():
+if enable_agility and pathlib.Path(asdk_dest_folder).exists():
   print('=== Agility.SDK.{1} symlink found at {0}, skipping setup'.format(asdk_dest_folder, asdk_ver))
-else:
+elif enable_agility:
   zip_name = 'D3D12-{0}.zip'.format(asdk_ver)
   download_url2('https://www.nuget.org/api/v2/package/Microsoft.Direct3D.D3D12/'+asdk_ver, zip_name)
   asdk_pkg_name = dest_dir+'/.packages/D3D12-'+asdk_ver+'.pkg'
@@ -723,9 +737,9 @@ else:
 # FidelityFX-SDK-2.1.1
 fidelityfx_sdk_ver = '2.1.1'
 fidelityfx_sdk_dest_folder = dest_dir+'/FidelityFX-SDK-'+fidelityfx_sdk_ver
-if pathlib.Path(fidelityfx_sdk_dest_folder).exists():
+if enable_ffx and pathlib.Path(fidelityfx_sdk_dest_folder).exists():
   print('=== FidelityFX SDK {1} found at {0}, skipping setup'.format(fidelityfx_sdk_dest_folder, fidelityfx_sdk_ver))
-else:
+elif enable_ffx:
   fidelityfx_sdk_zip = 'FidelityFX-SDK-'+fidelityfx_sdk_ver+'.zip'
   download_url2('https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/archive/refs/tags/v'+fidelityfx_sdk_ver+'.zip',
                 fidelityfx_sdk_zip)
@@ -735,9 +749,9 @@ else:
 
 # nvapi-R610
 nvapi_dest_folder = dest_dir+'/nvapi-R610'
-if pathlib.Path(nvapi_dest_folder).exists():
+if enable_nvapi and pathlib.Path(nvapi_dest_folder).exists():
   print('=== nvapi symlink found at {0}, skipping setup'.format(nvapi_dest_folder))
-else:
+elif enable_nvapi:
   download_url2('https://github.com/NVIDIA/nvapi/archive/refs/heads/main.zip', 'nvapi-R610.zip')
   with zipfile.ZipFile(os.path.normpath(dest_dir+'/.packages/nvapi-R610.zip'), 'r') as zip_file:
     members = [
@@ -750,9 +764,9 @@ else:
 
 # Nsight Aftermath SDK 2025.5.0.25317
 aftermath_dest_folder = dest_dir+'/aftermath-2025.5.0.25317'
-if pathlib.Path(aftermath_dest_folder).exists():
+if enable_aftermath and pathlib.Path(aftermath_dest_folder).exists():
   print('=== Nsight Aftermath SDK symlink found at {0}, skipping setup'.format(aftermath_dest_folder))
-else:
+elif enable_aftermath:
   download_url2('https://developer.nvidia.com/downloads/assets/tools/secure/nsight-aftermath-sdk/2025_5_0/windows_x64/'
                 'NVIDIA_Nsight_Aftermath_SDK_2025.5.0.25317-windows_x64.zip', 'aftermath-2025.5.0.25317.zip')
   with zipfile.ZipFile(os.path.normpath(dest_dir+'/.packages/aftermath-2025.5.0.25317.zip'), 'r') as zip_file:
@@ -761,9 +775,9 @@ else:
 
 # AGS v6.3.0
 ags_sdk_dest_folder = dest_dir+'/AGS.SDK.6.3.0'
-if pathlib.Path(ags_sdk_dest_folder).exists():
+if enable_ags and pathlib.Path(ags_sdk_dest_folder).exists():
   print('=== AGS SDK symlink found at {0}, skipping setup'.format(ags_sdk_dest_folder))
-else:
+elif enable_ags:
   download_url2('https://github.com/GPUOpen-LibrariesAndSDKs/AGS_SDK/archive/refs/tags/v6.3.0.zip', 'AGS.SDK.6.3.0.zip')
   with zipfile.ZipFile(os.path.normpath(dest_dir+'/.packages/AGS.SDK.6.3.0.zip'), 'r') as zip_file:
     prefix = 'AGS_SDK-6.3.0/ags_lib/'
@@ -787,6 +801,8 @@ streamline_dest_folder = dest_dir+'/streamline-'+streamline_ver
 # two leaves the other arch missing, and the folder alone would look like a finished install
 for streamline_arch, streamline_zip in [('x64', 'streamline-sdk-v'+streamline_ver+'.zip'),
                                         ('arm64', 'streamline-sdk-v'+streamline_ver+'-aarch64.zip')]:
+  if not enable_streamline:
+    break
   if pathlib.Path(streamline_dest_folder+'/bin/'+streamline_arch).exists():
     print('=== Streamline SDK {1} {2} found at {0}, skipping setup'.format(streamline_dest_folder, streamline_ver, streamline_arch))
   else:

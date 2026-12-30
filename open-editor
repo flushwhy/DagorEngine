@@ -1,14 +1,18 @@
 #!/usr/bin/env sh
 # Launch daEditor3x on an editor workspace.
 # Usage: ./open-editor [path/to/application.blk]
-#        (default: Black Powder & Brass workspace)
+# Default: templates/minimal_workspace/application.blk
 cd "$(dirname "$0")" || exit 1
-WS="${1:-games/black_powder/develop/application.blk}"
-# dir convention from the Jam OutDir: tools/dagor_cdk/<Platform>-<PlatformArch>
+WS="${1:-templates/minimal_workspace/application.blk}"
+ARCH="$(uname -m)"
+case "$ARCH" in
+  arm64|aarch64) ARCH_NAME="arm64" ;;
+  *)             ARCH_NAME="x86_64" ;;
+esac
 case "$(uname -s)" in
-  Darwin) DIR="macOS-x86_64" ;;
-  Linux)  DIR="linux-x86_64" ;;
-  *)      DIR="windows-x86_64" ;;
+  Darwin) DIR="macOS-$ARCH_NAME" ;;
+  Linux)  DIR="linux-$ARCH_NAME" ;;
+  *)      DIR="windows-$ARCH_NAME" ;;
 esac
 EXE="tools/dagor_cdk/$DIR/daEditor3x-dev"
 [ -f "$EXE.exe" ] && EXE="$EXE.exe"

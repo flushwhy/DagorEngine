@@ -6,7 +6,7 @@
 set_project("DagorEngine")
 set_xmakever("2.9.0")
 
--- Cached by the existing games/black_powder slice; no CDN download needed here.
+-- raylib is used by the standalone Dagor Studio window and renderer.
 add_requires("raylib")
 
 ---------------------------------------------------------------- options ----
@@ -17,15 +17,12 @@ option("nvapi")     set_default(false) set_showmenu(true) set_description("Enabl
 option("ffx")       set_default(false) set_showmenu(true) set_description("Enable FidelityFX upscalers (requires FidelityFX SDK in devtools)") option_end()
 option("agility")   set_default(false) set_showmenu(true) set_description("Prefer Agility SDK d3d12.h over the Windows SDK one") option_end()
 option("aftermath") set_default(false) set_showmenu(true) set_description("Enable Nsight Aftermath GPU crash tracking (requires SDK in devtools)") option_end()
+option("ags")      set_default(false) set_showmenu(true) set_description("Enable AMD AGS support (requires AGS SDK in devtools)") option_end()
+option("streamline") set_default(false) set_showmenu(true) set_description("Enable NVIDIA Streamline support (requires SDK in devtools)") option_end()
 option("tools")     set_default(false) set_showmenu(true) set_description("Build CDK tools/editors and stage tool data into tools/") option_end()
 option("blkeditor") set_default(false) set_showmenu(true) set_description("Build blkEditor on Windows (stages Scintilla.dll/Lexilla.dll when available)") option_end()
 option("samples")   set_default(false) set_showmenu(true) set_description("Build samples (physTest; still needs the remaining libs listed in BUILD_XMAKE.md)") option_end()
 option("clangcl")   set_default(false) set_showmenu(true) set_description("Use clang-cl instead of MSVC") option_end()
-option("games")     set_default(false) set_showmenu(true) set_description("Build game slices under games/ (black_powder)") option_end()
-
-if get_config("games") then
-    includes("games/black_powder/xmake.lua")
-end
 
 ---------------------------------------------------------------- globals ----
 add_rules("mode.debug", "mode.release")
@@ -260,15 +257,16 @@ if get_config("samples") then
 end
 
 ------------------------------------------------------- editor launcher ----
--- `xmake editor [-w application.blk]` — launch daEditor3x on a workspace
--- (default: Black Powder & Brass). Requires the Jam-built CDK binary.
+-- Launch daEditor3x on a workspace. Defaults to the minimal workspace template.
 task("editor")
     on_run(function ()
         import("core.base.option")
         local ws = option.get("workspace")
-                     or path.join(os.projectdir(), "games/black_powder/develop/application.blk")
-        local dir = os.host() == "windows" and "windows-x86_64"
-                    or (os.host() == "macosx" and "macOS-x86_64" or "linux-x86_64")
+                     or path.join(os.projectdir(), "templates/minimal_workspace/application.blk")
+        local arch = os.arch()
+        local arch_name = (arch == "arm64" or arch == "aarch64") and "arm64" or "x86_64"
+        local dir = os.host() == "windows" and ("windows-" .. arch_name)
+                    or (os.host() == "macosx" and ("macOS-" .. arch_name) or ("linux-" .. arch_name))
         local exe = path.join(os.projectdir(), "tools/dagor_cdk", dir, "daEditor3x-dev")
         if os.host() == "windows" then
             exe = exe .. ".exe"
