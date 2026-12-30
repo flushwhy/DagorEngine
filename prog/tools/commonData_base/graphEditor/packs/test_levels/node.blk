@@ -1,0 +1,108 @@
+node {
+  templateUid:t = "b24d6d98-6d55-4458-b759-603e2fdb875d"
+  name:t = "test levels"
+  category:t = "Test"
+  width:i = 140
+
+  block {
+    class:t = "pointwise"
+    defMaxSubSize:i = 4096
+  }
+
+  pin {
+    name:t = "src"
+    types:t = "texture2D"
+    singleConnect:b = yes
+    role:t = "in"
+    data {
+      block_default:t = "float4(i.uv.xxx, 1)"
+    }
+  }
+  pin {
+    name:t = "res"
+    types:t = "texture2D"
+    singleConnect:b = no
+    role:t = "out"
+  }
+  pin {
+    name:t = "in_low"
+    types:t = "float"
+    singleConnect:b = yes
+    role:t = "in"
+    data {
+      blk_code:t = "%input low%"
+    }
+  }
+  pin {
+    name:t = "in_high"
+    types:t = "float"
+    singleConnect:b = yes
+    role:t = "in"
+    data {
+      blk_code:t = "%input high%"
+    }
+  }
+  pin {
+    name:t = "gamma"
+    types:t = "float"
+    singleConnect:b = yes
+    role:t = "in"
+    data {
+      blk_code:t = "%gamma%"
+    }
+  }
+  pin {
+    name:t = "out_low"
+    types:t = "float"
+    singleConnect:b = yes
+    role:t = "in"
+    data {
+      blk_code:t = "%output low%"
+    }
+  }
+  pin {
+    name:t = "out_high"
+    types:t = "float"
+    singleConnect:b = yes
+    role:t = "in"
+    data {
+      blk_code:t = "%output high%"
+    }
+  }
+
+  property {
+    name:t = "input low"
+    minVal:r = 0.0
+    maxVal:r = 1.0
+    step:r = 0.01
+    val:r = 0.0
+  }
+  property {
+    name:t = "input high"
+    minVal:r = 0.0
+    maxVal:r = 1.0
+    step:r = 0.01
+    val:r = 1.0
+  }
+  property {
+    name:t = "gamma"
+    minVal:r = 0.1
+    maxVal:r = 10.0
+    step:r = 0.01
+    val:r = 1.0
+  }
+  property {
+    name:t = "output low"
+    minVal:r = 0.0
+    maxVal:r = 1.0
+    step:r = 0.01
+    val:r = 0.0
+  }
+  property {
+    name:t = "output high"
+    minVal:r = 0.0
+    maxVal:r = 1.0
+    step:r = 0.01
+    val:r = 1.0
+  }
+}

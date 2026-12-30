@@ -1,0 +1,4 @@
+// Empty starter level for daEditor3x — safe to rename or delete.
+// Levels live under the workspace's levels_folder (see SDK{ levels_folder in
+// application.blk) and are passed to the editor as:
+//   daEditor3x-dev.exe <application.blk> <path/to/<name>.level.blk>

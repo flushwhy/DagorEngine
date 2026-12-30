@@ -59,15 +59,29 @@ Requirements for building and using the Dagor Engine toolkit:
    After the script completes its work, the `X:\develop\devtools` directory will
    be configured with the following SDKs and tools:
 
+   The normal Windows build uses the Windows 10 SDK (`win.sdk.100`). The Windows
+   8.1 SDK is only needed when a build explicitly selects
+   `WinSdkVer=win.sdk.81`; the setup script does not install it.
+
+   The script creates an isolated Python environment in this directory so its
+   Python packages do not modify the system Python installation.
+
+   - `aftermath-2025.5.0.25317`: NVIDIA Nsight Aftermath
+   - `Agility.SDK.1.619.3`: DirectX 12 Agility SDK
+   - `AGS.SDK.6.3.0`: AMD GPU Services
+   - `astcenc-4.6.1`: Adaptive Scalable Texture Compression encoder
+   - `DXC-1.8.2505.1`: DirectX Shader Compiler
    - `FidelityFX_SC`: a library for image quality enhancement
    - `fmod-studio-2.xx.xx` [optional]: FMOD sound library
-   - `LLVM-15.0.7`: C/C++ compiler and libraries (Clang)
+   - `ispc-v1.23.0-windows`: Implicit SPMD Program Compiler
+   - `LLVM-21.1.8`: C/C++ compiler and libraries (Clang)
+   - `max2026.sdk`: 3ds Max 2026 SDK [optional]
    - `nasm`: assembler
-   - `max2024.sdk`: 3ds Max 2004 SDK
-   - `openxr-1.0.16`: library for AR/VR
-   - `vc2019_16.10.3`: C/C++ compiler and libraries (MSVC)
+   - `openxr-1.1.54`: library for AR/VR
+   - `streamline-2.14.1`: NVIDIA DLSS, DLAA, Reflex, and related SDKs
+   - `vc2019_16.11.34`: C/C++ compiler and libraries (MSVC)
+   - `vc2022_17.14.4`: C/C++ compiler and libraries (MSVC)
    - `win.sdk.100`: Windows 10 SDK
-   - `win.sdk.81`: Windows 8.1 SDK
    - `ducible.exe`: a tool to make builds of Portable Executables (PEs) and PDBs
      reproducible
    - `pdbdump.exe`: a tool for dumping the content of PDB files

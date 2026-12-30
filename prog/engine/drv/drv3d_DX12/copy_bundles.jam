@@ -5,9 +5,9 @@ AgilitySdkDest ?= /D3D12 ;
 if $(Platform) in windows && $(PlatformArch) in x86_64 arm64 arm64ec && ( $(UseD3DMulti) != yes || DX12 in $(UseD3DMultiList) ) {
   local AgilitySdkDir = $(_DEVTOOL)/Agility.SDK.$(AgilitySdkVer) ;
 
-  if ! [ GLOB $(AgilitySdkDir) : * ] { exit "FATAL: \"$(AgilitySdkDir)\" not found!  Please, update DEVTOOLS" ; }
+  if ! [ GLOB $(AgilitySdkDir) : * ] { Echo warning: Agility SDK \"$(AgilitySdkDir)\" not found, OS-provided d3d12.dll will be used ; AgilitySdkDir = ; }
 
-  if $(PlatformArch) in x86_64 arm64ec { # the arm64 Agility dlls are not ARM64X, ARM64EC loads only x64 ones
+  if $(AgilitySdkDir) && $(PlatformArch) in x86_64 arm64ec { # the arm64 Agility dlls are not ARM64X, ARM64EC loads only x64 ones
     BundleCopy +=
       @$(AgilitySdkDir)/bin/x64/D3D12Core.dll       $(AgilitySdkDest)/D3D12Core.dll
       @$(AgilitySdkDir)/bin/x64/d3d12SDKLayers.dll  $(AgilitySdkDest)/d3d12SDKLayers.dll

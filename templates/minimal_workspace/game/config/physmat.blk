@@ -1,0 +1,11 @@
+// Minimal physmat — every section PhysMat::init (prog/engine/scene/physMat.cpp)
+// can fatally require is present; all material params fall back to engine
+// defaults when omitted. 'PhysMatOptions' is intentionally absent (its
+// fatalWhenNotInit check stays disabled).
+PhysMats {
+  __DefaultParams {
+  }
+}
+
+InteractPropsList {
+}
