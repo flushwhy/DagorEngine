@@ -27,11 +27,27 @@ option("clangcl")   set_default(false) set_showmenu(true) set_description("Use c
 ---------------------------------------------------------------- globals ----
 add_rules("mode.debug", "mode.release")
 
+-- Dagor Engine build defaults shared by every platform.
+set_languages("c++20")
+
+if is_plat("macosx") and is_arch("arm64") then
+    -- Match prog/_jBuild/macOS/clang-sets.jam for Apple Silicon.
+    add_defines(
+        "_TARGET_PC=2",
+        "_TARGET_PC_MACOSX=2",
+        "_TARGET_APPLE=1",
+        "_TARGET_64BIT",
+        "_TARGET_ARCH_ARM64",
+        "_TARGET_SIMD_NEON",
+        "ARM_NEON_GCC_COMPATIBILITY",
+        "__MACOSX__",
+        "_TARGET_STATIC_LIB")
+    add_cxxflags("-include supp/dag_compatibility_defines_posix.h", {force = true})
+end
+
 if is_plat("windows") then
     if get_config("clangcl") then set_toolchains("clang-cl") else set_toolchains("msvc") end
     if is_mode("debug") then set_runtimes("MTd") else set_runtimes("MT") end -- jam builds use static CRT
-    set_languages("c++20")
-
     add_defines(
         "WINVER=0x0A00",
         "_WIN32_WINNT=0x0A00",
