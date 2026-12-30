@@ -34,12 +34,12 @@ jobs:
           languages: cpp
           build-mode: manual
 
-      - name: Install Xmake
-        run: brew install xmake
+      - name: Install Xmake for Apple Silicon
+        run: arch -arm64 brew install xmake
 
       - name: Configure without optional GPU SDKs
         run: >-
-          xmake f -y
+          arch -arm64 xmake f -y
           --nvapi=n
           --ffx=n
           --agility=n
@@ -48,7 +48,7 @@ jobs:
           --streamline=n
 
       - name: Build Dagor Studio for CodeQL
-        run: xmake build dagor-studio
+        run: arch -arm64 xmake build dagor-studio
 
       - name: Analyze
         uses: github/codeql-action/analyze@107d1bed955603d0450c957e04541fd3660ec063 # v3
