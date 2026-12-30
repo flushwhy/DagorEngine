@@ -47,7 +47,18 @@ jobs:
 
       - name: Install Xmake (Windows)
         if: runner.os == 'Windows'
-        run: choco install xmake --yes --no-progress
+        shell: pwsh
+        run: |
+          choco install xmake --yes --no-progress
+
+          $xmake = Get-ChildItem -Path "$env:ProgramFiles\xmake" -Filter xmake.exe -Recurse -File |
+            Select-Object -First 1
+
+          if (-not $xmake) {
+            throw "Could not find xmake.exe after installation."
+          }
+
+          $xmake.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
       - name: Configure without optional GPU SDKs
         run: >-
@@ -71,7 +82,10 @@ jobs:
           test -n "$binary"
           "$binary" --self-test
 
+      # The smoke test opens a real GLFW window, which is unavailable on
+      # the headless macOS hosted runner.
       - name: Run editor smoke test
+        if: runner.os == 'Windows'
         shell: bash
         run: |
           binary=$(find build -type f \
