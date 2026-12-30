@@ -18,7 +18,8 @@ concurrency:
 jobs:
   analyze-cpp:
     name: Analyze C++
-    runs-on: macos-latest
+    # CodeQL traced builds are unsupported on macOS 27 and newer.
+    runs-on: macos-26
     permissions:
       actions: read
       contents: read
@@ -29,7 +30,7 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@107d1bed955603d0450c957e04541fd3660ec063 # v3
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: cpp
           build-mode: manual
@@ -38,20 +39,23 @@ jobs:
         run: arch -arm64 brew install xmake
 
       - name: Configure without optional GPU SDKs
+        # Xmake configuration does not compile code. Keep the CodeQL tracer
+        # out of this Lua process; the build step below remains fully traced.
         run: >-
-          arch -arm64 xmake f -y
+          env -u DYLD_INSERT_LIBRARIES arch -arm64 xmake f -y
           --nvapi=n
           --ffx=n
           --agility=n
           --aftermath=n
           --ags=n
           --streamline=n
+          --clangcl=y
 
       - name: Build Dagor Studio for CodeQL
         run: arch -arm64 xmake build dagor-studio
 
       - name: Analyze
-        uses: github/codeql-action/analyze@107d1bed955603d0450c957e04541fd3660ec063 # v3
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
 
   analyze-python:
     name: Analyze Python
@@ -66,10 +70,10 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@107d1bed955603d0450c957e04541fd3660ec063 # v3
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: python
           build-mode: none
 
       - name: Analyze
-        uses: github/codeql-action/analyze@107d1bed955603d0450c957e04541fd3660ec063 # v3
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7

@@ -75,6 +75,7 @@ jobs:
           --aftermath=n
           --ags=n
           --streamline=n
+          --clangcl=y
 
       - name: Build Dagor Studio
         run: xmake build dagor-studio
