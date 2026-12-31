@@ -2,7 +2,7 @@
 
 void draw_console_panel(EditorApp &app)
 {
-  ImGui::Begin("Console", nullptr, ImGuiWindowFlags_NoCollapse);
+  ImGui::Begin("Output Log", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking);
   static bool autoScroll = true;
   ImGui::Checkbox("Auto-scroll", &autoScroll);
   ImGui::SameLine();

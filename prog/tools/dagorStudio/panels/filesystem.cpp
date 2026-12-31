@@ -8,7 +8,7 @@
 
 void draw_filesystem_panel(EditorApp &app)
 {
-  ImGui::Begin("FileSystem", nullptr, ImGuiWindowFlags_NoCollapse);
+  ImGui::Begin("Asset Drawer", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking);
   namespace fs = std::filesystem;
 
   static char buf[260];

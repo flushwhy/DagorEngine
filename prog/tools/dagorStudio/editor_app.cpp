@@ -1,4 +1,5 @@
 #include "editor_app.h"
+#include "viewport_helpers.h"
 
 #include <debug/dag_assert.h>
 
@@ -43,6 +44,7 @@ void EditorApp::log(const char *fmt, ...)
   va_list ap;
   va_start(ap, fmt);
   log_v(logs, fmt, ap);
+  latestLog = logs.back();
   va_end(ap);
 }
 
@@ -51,6 +53,7 @@ void EditorApp::output(const char *fmt, ...)
   va_list ap;
   va_start(ap, fmt);
   log_v(outputLogs, fmt, ap);
+  latestLog = outputLogs.back();
   va_end(ap);
 }
 
@@ -59,6 +62,7 @@ void EditorApp::asset_log(const char *fmt, ...)
   va_list ap;
   va_start(ap, fmt);
   log_v(assetLogs, fmt, ap);
+  latestLog = assetLogs.back();
   va_end(ap);
 }
 
@@ -69,6 +73,7 @@ void EditorApp::new_scene()
   fresh.reset();
   static_cast<SceneState &>(doc) = std::move(static_cast<SceneState &>(fresh));
   selected = 1;
+  sceneDirty = true;
   animTime = 0;
   animPlaying = animationPreview = false;
   log("new scene");
@@ -77,6 +82,26 @@ void EditorApp::new_scene()
 void EditorApp::snapshot()
 {
   doc.snapshot();
+  sceneDirty = true;
+}
+
+void EditorApp::set_camera_preset(CameraPreset preset)
+{
+  cam.preset = preset;
+  cam.topDown = preset == CameraPreset::Top;
+  perspectiveView = preset == CameraPreset::Perspective;
+  switch (preset) {
+    case CameraPreset::Perspective:
+      cam.yaw = 0.7f; cam.pitch = 0.55f; break;
+    case CameraPreset::Isometric:
+      cam.yaw = 0.785398f; cam.pitch = 0.61548f; break;
+    case CameraPreset::Top:
+      cam.yaw = 0.0f; cam.pitch = 1.570796f; break;
+    case CameraPreset::Front:
+      cam.yaw = 0.0f; cam.pitch = 0.12f; break;
+    case CameraPreset::Side:
+      cam.yaw = 1.570796f; cam.pitch = 0.12f; break;
+  }
 }
 
 void EditorApp::undo()
@@ -99,11 +124,13 @@ void EditorApp::open_scene(const std::string &file)
   if (doc.load_json(file, &err)) {
     selected = doc.nodes.empty() ? 0 : doc.nodes[0].id;
     cam.topDown = doc.topDown;
+    cam.preset = doc.topDown ? CameraPreset::Top : CameraPreset::Perspective;
     cam.dist = doc.viewDistance;
     for (int i = 0; i < 3; ++i) cam.target[i] = doc.viewTarget[i];
     animTime = 0;
     animPlaying = animationPreview = false;
     std::snprintf(scenePath, sizeof(scenePath), "%s", file.c_str());
+    sceneDirty = false;
     log("opened %s (%d nodes)", file.c_str(), (int)doc.nodes.size());
   } else {
     log("open failed: %s", err.c_str());
@@ -118,6 +145,7 @@ void EditorApp::save_scene(const std::string &file)
   for (int i = 0; i < 3; ++i) doc.viewTarget[i] = cam.target[i];
   if (doc.save_json(file, &err)) {
     std::snprintf(scenePath, sizeof(scenePath), "%s", file.c_str());
+    sceneDirty = false;
     log("saved %s", file.c_str());
   } else {
     log("save failed: %s", err.c_str());
@@ -192,34 +220,19 @@ Node EditorApp::preview_node_at(const Node &node, float time) const
   return result;
 }
 
-void EditorApp::select_key(int track, int key)
-{
-  Node *n = doc.find(selected);
-  if (!n || track < 0 || track >= 3 || key < 0 || key >= (int)n->keys[track].size()) return;
-  timelineNode = selected; timelineTrack = track; timelineKey = key;
-  animTime = n->keys[track][key].time;
-  animPlaying = false; animationPreview = true;
-}
-
-void EditorApp::set_position_key(int key, const std::array<float, 3> &position)
-{
-  Node *n = doc.find(selected);
-  if (n && key >= 0 && key < (int)n->keys[0].size()) n->keys[0][key].value = position;
-}
-
 void EditorApp::advance_animation(float dt)
 {
   if (!animPlaying || workspace != Workspace::Animation) return;
   animationPreview = true;
   float duration = std::max(0.01f, doc.duration);
   float old = animTime;
-  float end = old + std::max(0.0f, dt);
+  float end = old + std::max(0.0f, dt) * std::max(0.0f, animSpeed);
   for (const auto &event : doc.events) {
     bool crossed = end < duration ? event.time > old && event.time <= end
       : event.time > old || event.time <= std::fmod(end, duration);
     if (crossed) log("Notify: %s (%.2fs)", event.name.c_str(), event.time);
   }
-  animTime = std::fmod(end, duration);
+  animTime = advance_playback_time(old, dt, animSpeed, duration);
 }
 
 void EditorApp::launch_game()
@@ -410,29 +423,6 @@ static void render_draw_data(ImDrawData *dd)
   }
 }
 
-static void setup_dock(EditorApp &app, ImGuiID dockspace)
-{
-  if (app.dockReady) return;
-  ImGui::DockBuilderRemoveNode(dockspace);
-  ImGui::DockBuilderAddNode(dockspace, ImGuiDockNodeFlags_DockSpace);
-  ImGui::DockBuilderSetNodeSize(dockspace, ImGui::GetMainViewport()->Size);
-
-  ImGuiID center = dockspace;
-  ImGuiID left = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.21f, nullptr, &center);
-  ImGuiID right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.24f, nullptr, &center);
-  ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.23f, nullptr, &center);
-
-  ImGui::DockBuilderDockWindow("Scene Tree", left);
-  ImGui::DockBuilderDockWindow("FileSystem", left);
-  ImGui::DockBuilderDockWindow("Inspector", right);
-  ImGui::DockBuilderDockWindow("Viewport", center);
-  ImGui::DockBuilderDockWindow("Landscape", center);
-  ImGui::DockBuilderDockWindow("Animation", center);
-  ImGui::DockBuilderDockWindow("Console", bottom);
-  ImGui::DockBuilderFinish(dockspace);
-  app.dockReady = true;
-}
-
 static void handle_shortcuts(EditorApp &app)
 {
   if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_N)) {
@@ -442,16 +432,24 @@ static void handle_shortcuts(EditorApp &app)
   if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_S)) app.save_scene(app.scenePath);
   if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Z)) app.undo();
   if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Y)) app.redo();
-  if (app.workspace == Workspace::Scene && !ImGui::GetIO().WantTextInput &&
-      ImGui::IsKeyPressed(ImGuiKey_V)) app.cam.topDown = !app.cam.topDown;
   if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_1)) app.workspace = Workspace::Scene;
   if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_2)) app.workspace = Workspace::Landscape;
   if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_3)) app.workspace = Workspace::Animation;
+  if (app.contextInspectorOpen && !app.contextInspectorPinned &&
+      ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+    app.contextInspectorOpen = false;
+    app.contextInspectorPinned = false;
+  }
 
   if (ImGui::IsKeyPressed(ImGuiKey_F5)) app.launch_game();
-  if (ImGui::IsKeyPressed(ImGuiKey_T) && !ImGui::GetIO().KeyMods) app.transform = TransformMode::Translate;
-  if (ImGui::IsKeyPressed(ImGuiKey_R) && !ImGui::GetIO().KeyMods) app.transform = TransformMode::Rotate;
-  if (ImGui::IsKeyPressed(ImGuiKey_S) && !ImGui::GetIO().KeyMods) app.transform = TransformMode::Scale;
+  if (!ImGui::IsMouseDown(ImGuiMouseButton_Right)) {
+    if (ImGui::IsKeyPressed(ImGuiKey_T) && !ImGui::GetIO().KeyMods)
+      app.transform = TransformMode::Translate;
+    if (ImGui::IsKeyPressed(ImGuiKey_R) && !ImGui::GetIO().KeyMods)
+      app.transform = TransformMode::Rotate;
+    if (ImGui::IsKeyPressed(ImGuiKey_S) && !ImGui::GetIO().KeyMods)
+      app.transform = TransformMode::Scale;
+  }
   if (ImGui::IsKeyPressed(ImGuiKey_F2) && app.selected > 0) app.renameSelected = true;
   if (ImGui::IsKeyPressed(ImGuiKey_Delete) && app.selected > 0) {
     app.snapshot();
@@ -466,7 +464,7 @@ int run_editor(EditorApp &app, int argc, char **argv)
   (void)argc;
   (void)argv;
   SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT | FLAG_WINDOW_HIGHDPI);
-  InitWindow(1600, 900, "Dagor Studio - Phase 1");
+  InitWindow(1600, 900, "Dagor Studio");
   SetTargetFPS(60);
 
   ImGui::CreateContext();
@@ -493,7 +491,7 @@ int run_editor(EditorApp &app, int argc, char **argv)
   if (!loadedFont) io.Fonts->AddFontDefault();
   Vector2 dpi = GetWindowScaleDPI();
   ImGui::GetStyle().FontScaleDpi = std::max(1.0f, std::max(dpi.x, dpi.y));
-  app.log("Dagor Studio ready - default project: %s", app.projectDir.c_str());
+  app.log("Dagor Studio ready - workspace: %s", app.projectDir.c_str());
 
   int smokeFrame = 0;
   int smokeResult = 0;
@@ -528,27 +526,68 @@ int run_editor(EditorApp &app, int argc, char **argv)
     }
     if (app.workspace != Workspace::Animation) { app.animationPreview = false; app.animPlaying = false; }
     feed_input();
-    if (app.smokeTest && smokeFrame >= 15 && smokeFrame <= 21) {
-      io.MousePos = app.smokeKeyScreen;
-      if (smokeFrame >= 18) { io.MousePos.x += 35; io.MousePos.y -= 12; }
-      io.MouseDown[0] = smokeFrame >= 16 && smokeFrame <= 20;
-    }
     ImGui::NewFrame();
     handle_shortcuts(app);
     app.advance_animation(io.DeltaTime);
 
     draw_top_bar(app);
-    ImGuiID dockspace = ImGui::DockSpaceOverViewport(
-        0, ImGui::GetMainViewport(), ImGuiDockNodeFlags_PassthruCentralNode);
-    setup_dock(app, dockspace);
+    ImGuiViewport *mainViewport = ImGui::GetMainViewport();
+    ImVec2 area = mainViewport->WorkPos;
+    ImVec2 areaSize = mainViewport->WorkSize;
+    const float toolbarHeight = 40.0f;
+    const float statusHeight = 28.0f;
+    const float drawerHeight = (app.assetDrawerOpen || app.outputDrawerOpen) ? 220.0f : 0.0f;
+    const float rightWidth = app.rightRailOpen ? 260.0f : 38.0f;
+    const float contentHeight = areaSize.y - toolbarHeight - statusHeight - drawerHeight;
+    const float centerWidth = std::max(260.0f, areaSize.x - rightWidth);
 
-    draw_scene_tree_panel(app);
-    draw_inspector_panel(app);
-    draw_filesystem_panel(app);
+    ImGui::SetNextWindowPos(area);
+    ImGui::SetNextWindowSize({areaSize.x, toolbarHeight});
+    draw_main_toolbar(app);
+
+    ImGui::SetNextWindowPos({area.x, area.y + toolbarHeight});
+    ImGui::SetNextWindowSize({centerWidth, contentHeight});
     if (app.workspace == Workspace::Scene) draw_viewport_panel(app);
     else if (app.workspace == Workspace::Landscape) draw_landscape_panel(app);
     else draw_animation_panel(app);
-    draw_console_panel(app);
+
+    ImGui::SetNextWindowPos({area.x + centerWidth, area.y + toolbarHeight});
+    ImGui::SetNextWindowSize({rightWidth, contentHeight});
+    draw_scene_tree_panel(app);
+
+    if (app.showInspectorFallback) {
+      ImGui::SetNextWindowPos({area.x + centerWidth - 370.0f, area.y + toolbarHeight + 8.0f});
+      ImGui::SetNextWindowSize({350.0f, std::min(520.0f, contentHeight - 20.0f)});
+      draw_inspector_panel(app);
+    }
+
+    if (app.assetDrawerOpen || app.outputDrawerOpen) {
+      ImGui::SetNextWindowPos({area.x, area.y + toolbarHeight + contentHeight});
+      ImGui::SetNextWindowSize({areaSize.x, drawerHeight});
+      if (app.assetDrawerOpen) draw_filesystem_panel(app);
+      else draw_console_panel(app);
+    }
+
+    ImGui::SetNextWindowPos({area.x, area.y + areaSize.y - statusHeight});
+    ImGui::SetNextWindowSize({areaSize.x, statusHeight});
+    ImGui::Begin("Status Bar", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+        ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings);
+    if (ImGui::SmallButton(app.assetDrawerOpen ? "Asset Drawer v" : "Asset Drawer")) {
+      app.assetDrawerOpen = !app.assetDrawerOpen;
+      app.outputDrawerOpen = false;
+    }
+    ImGui::SameLine();
+    if (ImGui::SmallButton(app.outputDrawerOpen ? "Output Log v" : "Output Log")) {
+      app.outputDrawerOpen = !app.outputDrawerOpen;
+      app.assetDrawerOpen = false;
+    }
+    ImGui::SameLine();
+    ImGui::TextDisabled("%.90s", app.latestLog.empty() ? "Ready" : app.latestLog.c_str());
+    ImGui::SameLine(ImGui::GetWindowWidth() - 112.0f);
+    ImGui::TextColored(app.sceneDirty ? ImVec4(0.95f, 0.72f, 0.32f, 1.0f)
+                                      : ImVec4(0.48f, 0.78f, 0.58f, 1.0f),
+                       app.sceneDirty ? "● Unsaved" : "✓ Saved");
+    ImGui::End();
 
     if (diag_enabled() && diagFrame <= 4)
       for (ImGuiWindow *w : ImGui::GetCurrentContext()->Windows)
@@ -615,12 +654,11 @@ int run_editor(EditorApp &app, int argc, char **argv)
       Node halfway = app.preview_node_at(*n, 0.5f);
       check(std::fabs(halfway.pos[0] - dragged[0] * 0.5f) < 0.001f &&
             std::fabs(halfway.pos[2] - dragged[2] * 0.5f) < 0.001f, "interpolation");
-      check(app.timelineNode == app.selected && app.timelineTrack == 0 && app.timelineKey == 1 &&
-            std::fabs(dragged[0] - 4.0f) + std::fabs(dragged[2]) > 0.01f, "3D key drag");
-      check(app.doc.undo_change() && std::fabs(app.doc.find(app.selected)->keys[0][1].value[0] - 4) < 0.001f &&
-            std::fabs(app.doc.find(app.selected)->keys[0][1].value[2]) < 0.001f, "key drag undo");
-      check(app.doc.redo_change() && app.doc.find(app.selected)->keys[0][1].value == dragged, "key drag redo");
-      app.animPlaying = true; app.animTime = 0.4f; app.advance_animation(0.2f);
+      app.animSpeed = 2.0f;
+      app.animPlaying = true;
+      app.animTime = 0.4f;
+      app.advance_animation(0.2f);
+      check(std::fabs(app.animTime - 0.8f) < 0.001f, "viewer playback speed");
       check(!app.logs.empty() && app.logs.back().find("smoke_notify") != std::string::npos, "notify");
       app.snapshot();
       int id = app.doc.add_node("Round trip \"node\"", "Sphere");
@@ -738,7 +776,46 @@ int editor_self_test()
   fs::remove(tmp);
   fs::remove(tmp.string() + ".height.json");
 
+  float perspectiveScale = camera_perspective_scale(600.0f, 53.0f, 24.0f, 0.0f);
+  float closeScale = camera_perspective_scale(600.0f, 53.0f, 24.0f, 12.0f);
+  check(perspectiveScale > 0.0f && std::fabs(closeScale / perspectiveScale - 2.0f) < 0.001f);
+  auto pan = camera_pan_delta(0.0f, 0.0f, 0.01f, 100.0f, 50.0f);
+  check(std::fabs(pan[0] + 1.0f) < 0.001f &&
+        std::fabs(pan[1] - 0.5f) < 0.001f && std::fabs(pan[2]) < 0.001f);
+
+  ImVec2 projected = project_viewport_point({100, 100}, 10.0f, 1.0f, 0.0f,
+                                            1.0f, 0.0f, {2.0f, 0.0f, 3.0f});
+  check(projected.x == 120.0f && projected.y == 100.0f);
+  check(std::fabs(advance_playback_time(0.2f, 0.1f, 2.0f, 1.0f) - 0.4f) < 0.001f);
+
+  ImVec2 clampedLeft = clamp_popup_position({-20, 500}, {200, 100}, {0, 0}, {500, 400});
+  check(clampedLeft.x == 0 && clampedLeft.y == 300);
+  ImVec2 clampedRight = clamp_popup_position({490, 390}, {200, 100}, {0, 0}, {500, 400});
+  check(clampedRight.x == 300 && clampedRight.y == 300);
+  check(std::fabs(advance_playback_time(0.9f, 0.2f, 1.0f, 1.0f) - 0.1f) < 0.001f);
+
   EditorApp app;
+  check(app.projectDir == "templates/minimal_workspace" &&
+        app.fsDir == "templates/minimal_workspace" &&
+        std::string(app.scenePath) == "templates/minimal_workspace/scene.json" &&
+        app.doc.nodes.size() == 1 && app.doc.nodes[0].name == "Root");
+  check(app.showGrid && app.rightRailOpen && app.perspectiveView &&
+        !app.assetDrawerOpen && !app.outputDrawerOpen);
+  check(app.cam.preset == CameraPreset::Perspective && app.cam.fov >= 50.0f &&
+        app.cam.fov <= 55.0f);
+  app.set_camera_preset(CameraPreset::Top);
+  check(app.cam.topDown && !app.perspectiveView && app.cam.pitch > 1.5f);
+  app.set_camera_preset(CameraPreset::Front);
+  check(!app.cam.topDown && std::fabs(app.cam.yaw) < 0.001f);
+  app.set_camera_preset(CameraPreset::Side);
+  check(std::fabs(app.cam.yaw - 1.570796f) < 0.001f);
+  app.set_camera_preset(CameraPreset::Isometric);
+  check(!app.perspectiveView && app.cam.pitch > 0.5f);
+  app.set_camera_preset(CameraPreset::Perspective);
+  auto fly = camera_fly_delta(0.0f, 0.0f, 8.0f, 1.0f, 0.0f, 0.0f, 0.5f, false);
+  check(std::fabs(fly[0]) < 0.001f && std::fabs(fly[1]) < 0.001f &&
+        std::fabs(fly[2] + 4.0f) < 0.001f);
+
   float h0 = app.doc.height[32 * EditorApp::HM_SIZE + 32];
   app.apply_brush(32, 32);
   check(app.doc.height[32 * EditorApp::HM_SIZE + 32] > h0);

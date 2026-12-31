@@ -1,4 +1,4 @@
-// Dagor Studio - lightweight standalone editor shell (Phase 1).
+// Dagor Studio - standalone scene editor.
 #include "editor_app.h"
 
 #include <cstdio>
