@@ -70,7 +70,7 @@ jobs:
           $version = xmake --version
           Write-Output $version
 
-          if ($version -notmatch 'xmake v3\.(0\.[3-9]|[1-9])') {
+          if ($version -notmatch 'xmake v(3\.(0\.[3-9]|[1-9]\d*)|[4-9]\d*)') {
             throw "Expected Xmake 3.0.3 or newer, got: $version"
           }
 
