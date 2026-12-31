@@ -1,0 +1,120 @@
+name: Dagor Studio CI
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "xmake.lua"
+      - "prog/tools/dagorStudio/**"
+      - "prog/dagorInclude/**"
+      - "prog/3rdPartyLibs/imgui/**"
+      - "prog/3rdPartyLibs/netImgui/nlohmann_json/**"
+      - ".github/workflows/dagor-studio-ci.yml"
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "xmake.lua"
+      - "prog/tools/dagorStudio/**"
+      - "prog/dagorInclude/**"
+      - "prog/3rdPartyLibs/imgui/**"
+      - "prog/3rdPartyLibs/netImgui/nlohmann_json/**"
+      - ".github/workflows/dagor-studio-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dagor-studio-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build and test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Install Xmake (macOS)
+        if: runner.os == 'macOS'
+        run: brew install xmake
+
+      - name: Install Xmake (Windows)
+        if: runner.os == 'Windows'
+        uses: xmake-io/github-action-setup-xmake@3a1a5dddfc7fa625d9a698738334bf55655a861a # 1.2.5
+        with:
+          xmake-version: '3.0.3'
+
+      - name: Configure on macOS
+        if: runner.os == 'macOS'
+        run: |
+          xmake --version
+          xmake f -y --nvapi=n --ffx=n --agility=n --aftermath=n --ags=n --streamline=n
+
+      - name: Set up the MSVC compiler
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        with:
+          arch: x64
+
+      - name: Configure on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = (xmake --version | Select-Object -First 1).Trim()
+          $version = $version -replace '\x1B\[[0-?]*[ -/]*[@-~]', ''
+          Write-Output $version
+
+          if ($version -notmatch '^xmake v(3\.(0\.[3-9]|[1-9]\d*)|[4-9]\d*)') {
+            throw "Expected Xmake 3.0.3 or newer, got: $version"
+          }
+
+          xmake f -y --nvapi=n --ffx=n --agility=n --aftermath=n --ags=n --streamline=n --vs=2026
+
+      - name: Build Dagor Studio
+        run: xmake build dagor-studio
+
+      - name: Run editor self-tests
+        shell: bash
+        run: |
+          binary=$(find build -type f \
+            \( -name 'dagor-studio' -o -name 'dagor-studio.exe' \) \
+            -print -quit)
+          test -n "$binary"
+          "$binary" --self-test
+
+      # Hosted Windows (WGL) and macOS (NSGL) runners lack an OpenGL context.
+      # Keep the GUI smoke test for a runner with a real display context.
+
+  formatting:
+    name: Check Dagor Studio formatting (advisory)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Install clang-format
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes clang-format-18
+
+      - name: Check Dagor Studio files only
+        run: |
+          set +e
+          find prog/tools/dagorStudio -type f \( -name '*.cpp' -o -name '*.h' \) -print0 |
+            xargs -0 clang-format-18 --dry-run --Werror > /tmp/dagor-studio-format.log 2>&1
+          format_status=$?
+          if [ "$format_status" -ne 0 ]; then
+            echo "::warning::Existing Dagor Studio files need a separate formatting pass."
+            sed -n '1,40p' /tmp/dagor-studio-format.log
+            echo "Formatting diagnostics: $(wc -l < /tmp/dagor-studio-format.log)"
+          else
+            echo "Dagor Studio formatting check passed."
+          fi
+          exit 0
