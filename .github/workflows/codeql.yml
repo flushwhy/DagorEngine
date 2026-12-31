@@ -18,8 +18,9 @@ concurrency:
 jobs:
   analyze-cpp:
     name: Analyze C++
-    # CodeQL traced builds are unsupported on macOS 27 and newer.
-    runs-on: macos-26
+    # Dagor Studio CI compiles and tests C++ on macOS and Windows.
+    # Xmake exits 255 when launched under CodeQL's macOS process tracer.
+    runs-on: ubuntu-24.04
     permissions:
       actions: read
       contents: read
@@ -29,23 +30,11 @@ jobs:
       - name: Check out source
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      # Configure before CodeQL starts its macOS process tracer.
-      - name: Install Xmake for Apple Silicon
-        run: arch -arm64 brew install xmake
-
-      - name: Configure without optional GPU SDKs
-        run: |
-          arch -arm64 xmake --version
-          arch -arm64 xmake f -y --nvapi=n --ffx=n --agility=n --aftermath=n --ags=n --streamline=n
-
       - name: Initialize CodeQL
         uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: cpp
-          build-mode: manual
-
-      - name: Build Dagor Studio for CodeQL
-        run: arch -arm64 xmake build dagor-studio
+          build-mode: none
 
       - name: Analyze
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
