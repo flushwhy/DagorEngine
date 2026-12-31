@@ -84,7 +84,19 @@ bool SceneDoc::redo_change()
 
 std::string SceneDoc::to_json() const
 {
+  const Environment &e = environment;
+  json environmentJson = {
+    {"sun", {{"elevation", e.sunElevation}, {"azimuth", e.sunAzimuth},
+              {"color", e.sunColor}, {"intensity", e.sunIntensity}}},
+    {"ambient", {{"sky_color", e.ambientColor}, {"ground_color", e.groundColor},
+                  {"intensity", e.ambientIntensity}}},
+    {"sky", {{"top", e.skyTop}, {"horizon", e.skyHorizon}}},
+    {"fog", {{"enabled", e.fogEnabled}, {"color", e.fogColor},
+              {"start", e.fogStart}, {"end", e.fogEnd}}},
+    {"exposure", e.exposure}, {"tonemap", e.tonemap}
+  };
   json j = {{"version", 2}, {"next_id", nextId}, {"nodes", json::array()},
+            {"environment", environmentJson},
             {"duration", duration}, {"fps", fps}, {"events", json::array()},
             {"editor_view", {{"top_down", topDown}, {"target", viewTarget}, {"distance", viewDistance}}}};
   for (const Node &n : nodes) {
@@ -92,6 +104,10 @@ std::string SceneDoc::to_json() const
               {"visible", n.visible}, {"pos", n.pos}, {"rot", n.rot}, {"scale", n.scale},
               {"tags", n.tags}, {"props", n.props}, {"keys", json::array()},
               {"material", n.material}, {"color", n.color}, {"use_color", n.useColor}};
+    if (n.type == "Light")
+      o["light"] = {{"type", n.light.type}, {"color", n.light.color},
+                    {"intensity", n.light.intensity}, {"range", n.light.range},
+                    {"spot_angle", n.light.spotAngle}};
     for (const auto &track : n.keys) {
       json k = json::array();
       for (const auto &key : track) k.push_back({{"time", key.time}, {"value", key.value}});
@@ -137,6 +153,40 @@ bool SceneDoc::load_json(const std::string &file, std::string *err)
       if (view.contains("target")) state.viewTarget = view.at("target").get<std::array<float, 3>>();
       state.viewDistance = std::clamp(view.value("distance", 24.0f), 4.0f, 120.0f);
     }
+    if (j.contains("environment")) {
+      const auto &env = j.at("environment");
+      auto read_color = [](const json &source, const char *key, std::array<float, 3> &value) {
+        if (source.contains(key)) value = source.at(key).get<std::array<float, 3>>();
+      };
+      if (env.contains("sun")) {
+        const auto &sun = env.at("sun");
+        state.environment.sunElevation = sun.value("elevation", state.environment.sunElevation);
+        state.environment.sunAzimuth = sun.value("azimuth", state.environment.sunAzimuth);
+        read_color(sun, "color", state.environment.sunColor);
+        state.environment.sunIntensity = std::max(0.0f, sun.value("intensity", state.environment.sunIntensity));
+      }
+      if (env.contains("ambient")) {
+        const auto &ambient = env.at("ambient");
+        read_color(ambient, "sky_color", state.environment.ambientColor);
+        read_color(ambient, "ground_color", state.environment.groundColor);
+        state.environment.ambientIntensity = std::max(0.0f, ambient.value("intensity", state.environment.ambientIntensity));
+      }
+      if (env.contains("sky")) {
+        read_color(env.at("sky"), "top", state.environment.skyTop);
+        read_color(env.at("sky"), "horizon", state.environment.skyHorizon);
+      }
+      if (env.contains("fog")) {
+        const auto &fog = env.at("fog");
+        state.environment.fogEnabled = fog.value("enabled", state.environment.fogEnabled);
+        read_color(fog, "color", state.environment.fogColor);
+        state.environment.fogStart = std::max(0.0f, fog.value("start", state.environment.fogStart));
+        state.environment.fogEnd = std::max(state.environment.fogStart + 0.01f, fog.value("end", state.environment.fogEnd));
+      }
+      state.environment.exposure = std::max(0.0f, env.value("exposure", state.environment.exposure));
+      state.environment.tonemap = env.value("tonemap", state.environment.tonemap);
+      if (state.environment.tonemap != "None" && state.environment.tonemap != "ACES" && state.environment.tonemap != "Reinhard")
+        state.environment.tonemap = "ACES";
+    }
     int next = 2;
     for (const auto &o : j.at("nodes")) {
       Node n;
@@ -158,6 +208,16 @@ bool SceneDoc::load_json(const std::string &file, std::string *err)
       n.material = o.value("material", n.material);
       if (o.contains("color")) n.color = o.at("color").get<std::array<float, 4>>();
       n.useColor = o.value("use_color", o.contains("color"));
+      if (n.type == "Light" && o.contains("light")) {
+        const auto &light = o.at("light");
+        n.light.type = light.value("type", std::string("Point"));
+        if (n.light.type != "Directional" && n.light.type != "Point" && n.light.type != "Spot")
+          n.light.type = "Point";
+        if (light.contains("color")) n.light.color = light.at("color").get<std::array<float, 3>>();
+        n.light.intensity = std::max(0.0f, light.value("intensity", n.light.intensity));
+        n.light.range = std::max(0.01f, light.value("range", n.light.range));
+        n.light.spotAngle = std::clamp(light.value("spot_angle", n.light.spotAngle), 1.0f, 89.0f);
+      }
       if (o.contains("keys")) {
         const auto &tracks = o.at("keys");
         for (size_t t = 0; t < std::min(tracks.size(), n.keys.size()); ++t)

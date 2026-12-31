@@ -7,12 +7,71 @@
 
 static const char *kTypes[] = {"Node", "Box", "Plane", "Sphere", "Capsule", "Light", "Camera", "Group", "Mesh", "Marker"};
 
+static void edit_environment(EditorApp &app)
+{
+  Environment &e = app.doc.environment;
+  auto edit_float = [&](const char *label, float &value, float step = 0.1f) {
+    float edited = value;
+    bool changed = ImGui::DragFloat(label, &edited, step);
+    if (ImGui::IsItemActivated()) app.snapshot();
+    if (changed) value = edited;
+  };
+  auto edit_color = [&](const char *label, std::array<float, 3> &value) {
+    auto edited = value;
+    bool changed = ImGui::ColorEdit3(label, edited.data());
+    if (ImGui::IsItemActivated()) app.snapshot();
+    if (changed) value = edited;
+  };
+
+  ImGui::Text("Environment / Lighting");
+  ImGui::Separator();
+  if (ImGui::CollapsingHeader("Sun", ImGuiTreeNodeFlags_DefaultOpen)) {
+    edit_float("Elevation", e.sunElevation, 0.5f);
+    edit_float("Azimuth", e.sunAzimuth, 0.5f);
+    edit_color("Sun color", e.sunColor);
+    edit_float("Sun intensity", e.sunIntensity);
+  }
+  if (ImGui::CollapsingHeader("Ambient / Sky", ImGuiTreeNodeFlags_DefaultOpen)) {
+    edit_color("Ambient sky", e.ambientColor);
+    edit_color("Ground bounce", e.groundColor);
+    edit_float("Ambient intensity", e.ambientIntensity);
+    edit_color("Sky top", e.skyTop);
+    edit_color("Sky horizon", e.skyHorizon);
+  }
+  if (ImGui::CollapsingHeader("Fog")) {
+    bool fogEnabled = e.fogEnabled;
+    if (ImGui::Checkbox("Enable fog", &fogEnabled)) {
+      app.snapshot();
+      e.fogEnabled = fogEnabled;
+    }
+    edit_color("Fog color", e.fogColor);
+    edit_float("Fog start", e.fogStart);
+    edit_float("Fog end", e.fogEnd);
+    e.fogStart = std::max(0.0f, e.fogStart);
+    e.fogEnd = std::max(e.fogStart + 0.01f, e.fogEnd);
+  }
+  if (ImGui::CollapsingHeader("Display", ImGuiTreeNodeFlags_DefaultOpen)) {
+    edit_float("Exposure", e.exposure, 0.02f);
+    const char *modes[] = {"None", "ACES", "Reinhard"};
+    int mode = e.tonemap == "None" ? 0 : e.tonemap == "Reinhard" ? 2 : 1;
+    if (ImGui::Combo("Tonemapping", &mode, modes, IM_ARRAYSIZE(modes))) {
+      app.snapshot();
+      e.tonemap = modes[mode];
+    }
+  }
+}
+
 void draw_inspector_panel(EditorApp &app)
 {
   ImGui::Begin("Inspector", nullptr, ImGuiWindowFlags_NoCollapse);
+  if (app.selected == 0) {
+    edit_environment(app);
+    ImGui::End();
+    return;
+  }
   Node *n = app.selected > 0 ? app.doc.find(app.selected) : nullptr;
   if (!n) {
-    ImGui::TextDisabled("select a node in the Scene Tree");
+    ImGui::TextDisabled("select Environment or a node in the Scene Tree");
     ImGui::End();
     return;
   }
@@ -66,6 +125,37 @@ void draw_inspector_panel(EditorApp &app)
     bool changed = ImGui::ColorEdit4("Color", color.data());
     if (ImGui::IsItemActivated()) app.snapshot();
     if (changed) n->color = color;
+  }
+
+  if (n->type == "Light") {
+    ImGui::Separator();
+    ImGui::Text("Light");
+    const char *lightTypes[] = {"Directional", "Point", "Spot"};
+    int lightType = n->light.type == "Directional" ? 0 : n->light.type == "Spot" ? 2 : 1;
+    if (ImGui::Combo("Light type", &lightType, lightTypes, IM_ARRAYSIZE(lightTypes))) {
+      app.snapshot();
+      n->light.type = lightTypes[lightType];
+    }
+    auto lightColor = n->light.color;
+    bool colorChanged = ImGui::ColorEdit3("Light color", lightColor.data());
+    if (ImGui::IsItemActivated()) app.snapshot();
+    if (colorChanged) n->light.color = lightColor;
+    float intensity = n->light.intensity;
+    bool intensityChanged = ImGui::DragFloat("Intensity", &intensity, 0.05f, 0.0f, 100.0f);
+    if (ImGui::IsItemActivated()) app.snapshot();
+    if (intensityChanged) n->light.intensity = std::max(0.0f, intensity);
+    if (n->light.type != "Directional") {
+      float range = n->light.range;
+      bool rangeChanged = ImGui::DragFloat("Range", &range, 0.1f, 0.1f, 500.0f);
+      if (ImGui::IsItemActivated()) app.snapshot();
+      if (rangeChanged) n->light.range = std::max(0.1f, range);
+    }
+    if (n->light.type == "Spot") {
+      float angle = n->light.spotAngle;
+      bool angleChanged = ImGui::SliderFloat("Spot angle", &angle, 1.0f, 89.0f);
+      if (ImGui::IsItemActivated()) app.snapshot();
+      if (angleChanged) n->light.spotAngle = angle;
+    }
   }
 
   ImGui::Separator();

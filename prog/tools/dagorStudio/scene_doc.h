@@ -14,6 +14,14 @@ struct Notify {
   std::string name;
 };
 
+struct LightSettings {
+  std::string type = "Point";
+  std::array<float, 3> color{1.0f, 0.88f, 0.68f};
+  float intensity = 2.0f;
+  float range = 10.0f;
+  float spotAngle = 45.0f;
+};
+
 struct Node {
   int id = 0;
   std::string name = "Node";
@@ -27,11 +35,31 @@ struct Node {
   std::string material = "default";
   std::array<float, 4> color{1, 1, 1, 1};
   bool useColor = false;
+  LightSettings light;
   std::vector<std::pair<std::string, std::string>> props;
   std::array<std::vector<Keyframe>, 3> keys;
 };
 
+struct Environment {
+  float sunElevation = 45.0f;
+  float sunAzimuth = 35.0f;
+  std::array<float, 3> sunColor{1.0f, 0.92f, 0.78f};
+  float sunIntensity = 1.0f;
+  std::array<float, 3> ambientColor{0.42f, 0.52f, 0.68f};
+  std::array<float, 3> groundColor{0.28f, 0.24f, 0.20f};
+  float ambientIntensity = 0.45f;
+  std::array<float, 3> skyTop{0.14f, 0.25f, 0.38f};
+  std::array<float, 3> skyHorizon{0.48f, 0.58f, 0.64f};
+  bool fogEnabled = false;
+  std::array<float, 3> fogColor{0.55f, 0.62f, 0.66f};
+  float fogStart = 18.0f;
+  float fogEnd = 80.0f;
+  float exposure = 1.0f;
+  std::string tonemap = "ACES";
+};
+
 struct SceneState {
+  Environment environment;
   std::vector<Node> nodes;
   std::vector<float> height, layer;
   std::vector<Notify> events;

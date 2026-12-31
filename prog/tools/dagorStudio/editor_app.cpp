@@ -19,6 +19,7 @@ bool (*dgs_assertion_handler)(bool, const char *, int, const char *, const char 
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -678,7 +679,64 @@ int editor_self_test()
   check(loaded.nodes.size() == d.nodes.size());
   const Node *ln = loaded.find(a);
   check(ln && ln->name == "Cube" && ln->pos[0] == 5.0f);
+  check(loaded.environment.sunElevation == Environment{}.sunElevation);
+  check(loaded.find(b) && loaded.find(b)->light.type == "Point");
+
+  d.environment.sunElevation = 27.5f;
+  d.environment.sunAzimuth = 142.0f;
+  d.environment.sunColor = {0.8f, 0.7f, 0.6f};
+  d.environment.sunIntensity = 1.7f;
+  d.environment.ambientColor = {0.2f, 0.3f, 0.4f};
+  d.environment.groundColor = {0.12f, 0.11f, 0.10f};
+  d.environment.ambientIntensity = 0.62f;
+  d.environment.skyTop = {0.1f, 0.2f, 0.3f};
+  d.environment.skyHorizon = {0.4f, 0.5f, 0.6f};
+  d.environment.fogEnabled = true;
+  d.environment.fogColor = {0.6f, 0.65f, 0.7f};
+  d.environment.fogStart = 12.0f;
+  d.environment.fogEnd = 72.0f;
+  d.environment.exposure = 1.25f;
+  d.environment.tonemap = "Reinhard";
+  Node *light = d.find(b);
+  light->light.type = "Spot";
+  light->light.color = {0.9f, 0.4f, 0.2f};
+  light->light.intensity = 3.5f;
+  light->light.range = 18.0f;
+  light->light.spotAngle = 32.0f;
+  int directionalId = d.add_node("Directional", "Light");
+  d.find(directionalId)->light.type = "Directional";
+  d.find(directionalId)->light.color = {0.3f, 0.5f, 0.9f};
+  d.find(directionalId)->light.intensity = 0.8f;
+  check(d.save_json(tmp.string(), &err));
+  SceneDoc lightingLoaded;
+  check(lightingLoaded.load_json(tmp.string(), &err));
+  const Environment &savedEnvironment = lightingLoaded.environment;
+  check(savedEnvironment.sunElevation == 27.5f && savedEnvironment.sunAzimuth == 142.0f &&
+        savedEnvironment.sunColor == d.environment.sunColor && savedEnvironment.sunIntensity == 1.7f);
+  check(savedEnvironment.ambientColor == d.environment.ambientColor &&
+        savedEnvironment.groundColor == d.environment.groundColor && savedEnvironment.ambientIntensity == 0.62f);
+  check(savedEnvironment.skyTop == d.environment.skyTop && savedEnvironment.skyHorizon == d.environment.skyHorizon);
+  check(savedEnvironment.fogEnabled && savedEnvironment.fogColor == d.environment.fogColor &&
+        savedEnvironment.fogStart == 12.0f && savedEnvironment.fogEnd == 72.0f);
+  check(savedEnvironment.exposure == 1.25f && savedEnvironment.tonemap == "Reinhard");
+  const Node *savedLight = lightingLoaded.find(b);
+  check(savedLight && savedLight->light.type == "Spot" && savedLight->light.color == d.find(b)->light.color &&
+        savedLight->light.intensity == 3.5f && savedLight->light.range == 18.0f && savedLight->light.spotAngle == 32.0f);
+  const Node *savedDirectional = lightingLoaded.find(directionalId);
+  check(savedDirectional && savedDirectional->light.type == "Directional" &&
+        savedDirectional->light.color == d.find(directionalId)->light.color &&
+        savedDirectional->light.intensity == 0.8f);
+
+  fs::path legacy = fs::temp_directory_path() / "dagor_studio_legacy_scene.json";
+  { std::ofstream out(legacy); out << R"({"version":2,"nodes":[{"id":1,"name":"Root","type":"Node"},{"id":2,"name":"Old Light","type":"Light","parent":1}]})"; }
+  SceneDoc oldScene;
+  check(oldScene.load_json(legacy.string(), &err));
+  const Node *oldLight = oldScene.find(2);
+  check(oldScene.environment.sunIntensity == Environment{}.sunIntensity &&
+        oldScene.environment.tonemap == "ACES" && oldLight && oldLight->light.type == "Point");
+  fs::remove(legacy);
   fs::remove(tmp);
+  fs::remove(tmp.string() + ".height.json");
 
   EditorApp app;
   float h0 = app.doc.height[32 * EditorApp::HM_SIZE + 32];

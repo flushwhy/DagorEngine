@@ -79,6 +79,12 @@ void draw_scene_tree_panel(EditorApp &app)
 {
   ImGui::Begin("Scene Tree", nullptr, ImGuiWindowFlags_NoCollapse);
 
+  bool environmentSelected = app.selected == 0;
+  if (environmentSelected) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.22f, 0.38f, 0.30f, 1));
+  if (ImGui::Button("Environment / Lighting", ImVec2(-1, 0))) app.selected = 0;
+  if (environmentSelected) ImGui::PopStyleColor();
+  ImGui::Separator();
+
   static int type = 1;
   ImGui::SetNextItemWidth(-70);
   ImGui::Combo("##newtype", &type, kTypes, IM_ARRAYSIZE(kTypes));
