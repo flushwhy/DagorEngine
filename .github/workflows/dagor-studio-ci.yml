@@ -68,6 +68,7 @@ jobs:
         shell: pwsh
         run: |
           $version = (xmake --version | Select-Object -First 1).Trim()
+          $version = $version -replace '\x1B\[[0-?]*[ -/]*[@-~]', ''
           Write-Output $version
 
           if ($version -notmatch '^xmake v(3\.(0\.[3-9]|[1-9]\d*)|[4-9]\d*)') {
