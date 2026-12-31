@@ -89,16 +89,8 @@ jobs:
           test -n "$binary"
           "$binary" --self-test
 
-      # Hosted Windows runners lack an OpenGL WGL driver.
-      - name: Run editor smoke test
-        if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          binary=$(find build -type f \
-            \( -name 'dagor-studio' -o -name 'dagor-studio.exe' \) \
-            -print -quit)
-          test -n "$binary"
-          "$binary" --smoke-test
+      # Hosted Windows (WGL) and macOS (NSGL) runners lack an OpenGL context.
+      # Keep the GUI smoke test for a runner with a real display context.
 
   formatting:
     name: Check Dagor Studio formatting (advisory)
