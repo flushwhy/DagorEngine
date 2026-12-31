@@ -89,10 +89,9 @@ jobs:
           test -n "$binary"
           "$binary" --self-test
 
-      # The smoke test opens a real GLFW window, which is unavailable on
-      # the headless macOS hosted runner.
+      # Hosted Windows runners lack an OpenGL WGL driver.
       - name: Run editor smoke test
-        if: runner.os == 'Windows'
+        if: runner.os == 'macOS'
         shell: bash
         run: |
           binary=$(find build -type f \
