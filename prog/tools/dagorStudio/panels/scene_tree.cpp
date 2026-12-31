@@ -1,75 +1,67 @@
 #include "editor_app.h"
 
+#include <algorithm>
+#include <cctype>
 #include <cstdio>
+#include <string>
 #include <vector>
 
-static const char *kTypes[] = {"Node", "Box", "Plane", "Sphere", "Capsule", "Light", "Camera", "Group"};
+static bool matches_filter(const Node &node, const char *filter)
+{
+  if (!filter[0]) return true;
+
+  std::string name = node.name + " " + node.type;
+  std::string query = filter;
+  std::transform(name.begin(), name.end(), name.begin(),
+                 [](unsigned char value) { return (char)std::tolower(value); });
+  std::transform(query.begin(), query.end(), query.begin(),
+                 [](unsigned char value) { return (char)std::tolower(value); });
+  return name.find(query) != std::string::npos;
+}
+
+static bool has_matching_child(const EditorApp &app, int parent, const char *filter)
+{
+  for (const Node &node : app.doc.nodes) {
+    if (node.parent != parent) continue;
+    if (matches_filter(node, filter) || has_matching_child(app, node.id, filter)) return true;
+  }
+  return false;
+}
 
 static void draw_node(EditorApp &app, int id, int depth)
 {
-  Node *n = app.doc.find(id);
-  if (!n) return;
-  bool isRoot = id == 1;
+  Node *node = app.doc.find(id);
+  if (!node || (!matches_filter(*node, app.outlinerFilter) &&
+                !has_matching_child(app, id, app.outlinerFilter))) return;
+
   ImGui::PushID(id);
-
   std::vector<int> children;
-  for (const Node &c : app.doc.nodes)
-    if (c.parent == id && c.id != id) children.push_back(c.id);
+  for (const Node &child : app.doc.nodes)
+    if (child.parent == id && child.id != id) children.push_back(child.id);
 
-  ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth;
+  ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow |
+      ImGuiTreeNodeFlags_SpanAvailWidth;
   if (app.selected == id) flags |= ImGuiTreeNodeFlags_Selected;
   if (children.empty()) flags |= ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen;
-  if (isRoot) flags |= ImGuiTreeNodeFlags_DefaultOpen;
+  if (id == 1 || app.outlinerFilter[0]) flags |= ImGuiTreeNodeFlags_DefaultOpen;
 
-  static char renameBuf[128];
-  static int renameId = 0;
-  if (app.renameSelected && app.selected == id) {
-    if (renameId != id) {
-      std::snprintf(renameBuf, sizeof(renameBuf), "%s", n->name.c_str());
-      renameId = id;
-    }
-    bool done = ImGui::InputText("##rename", renameBuf, sizeof(renameBuf),
-                                 ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
-    if (done || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
-      if (done) {
-        app.snapshot();
-        n->name = renameBuf;
-      }
-      app.renameSelected = false;
-      renameId = 0;
-    }
-  } else {
-    bool open = ImGui::TreeNodeEx(n->name.c_str(), flags);
-    if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen()) app.selected = id;
+  bool open = ImGui::TreeNodeEx((node->name + "##node").c_str(), flags);
+  if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen()) {
+    app.selected = id;
+    app.contextInspectorOpen = true;
+    if (!app.contextInspectorPinned) app.contextPositionInitialized = false;
+  }
+  ImGui::SameLine(ImGui::GetWindowWidth() - 108.0f);
+  ImGui::TextDisabled("%s", node->type.c_str());
+  ImGui::SameLine(ImGui::GetWindowWidth() - 32.0f);
+  if (ImGui::SmallButton(node->visible ? "◉" : "○")) {
+    app.snapshot();
+    node->visible = !node->visible;
+  }
 
-    if (ImGui::BeginDragDropSource()) {
-      ImGui::SetDragDropPayload("DAGOR_NODE", &id, sizeof(id));
-      ImGui::TextUnformatted(n->name.c_str());
-      ImGui::EndDragDropSource();
-    }
-    if (ImGui::BeginDragDropTarget()) {
-      if (const ImGuiPayload *p = ImGui::AcceptDragDropPayload("DAGOR_NODE")) {
-        int dragged = *(const int *)p->Data;
-        if (dragged != id) {
-          app.snapshot();
-          if (app.doc.set_parent(dragged, id))
-            app.log("reparented node %d under %d", dragged, id);
-          else
-            app.doc.undoStack.pop_back();
-        }
-      }
-      ImGui::EndDragDropTarget();
-    }
-
-    ImGui::SameLine();
-    if (ImGui::SmallButton(n->visible ? "V" : "-")) {
-      app.snapshot();
-      n->visible = !n->visible;
-    }
-    if (open && !children.empty()) {
-      for (int c : children) draw_node(app, c, depth + 1);
-      ImGui::TreePop();
-    }
+  if (open && !children.empty()) {
+    for (int child : children) draw_node(app, child, depth + 1);
+    ImGui::TreePop();
   }
   ImGui::PopID();
   (void)depth;
@@ -77,42 +69,59 @@ static void draw_node(EditorApp &app, int id, int depth)
 
 void draw_scene_tree_panel(EditorApp &app)
 {
-  ImGui::Begin("Scene Tree", nullptr, ImGuiWindowFlags_NoCollapse);
+  ImGui::Begin("Outliner", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking);
+  if (!app.rightRailOpen) {
+    if (ImGui::Button("+", ImVec2(-1, 0))) app.rightRailOpen = true;
+    ImGui::End();
+    return;
+  }
 
-  bool environmentSelected = app.selected == 0;
-  if (environmentSelected) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.22f, 0.38f, 0.30f, 1));
-  if (ImGui::Button("Environment / Lighting", ImVec2(-1, 0))) app.selected = 0;
-  if (environmentSelected) ImGui::PopStyleColor();
+  if (app.selected == 0) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.22f, 0.38f, 0.30f, 1));
+  if (ImGui::Button("Environment / Lighting", ImVec2(-1, 0))) {
+    app.selected = 0;
+    app.contextInspectorOpen = true;
+    if (!app.contextInspectorPinned) app.contextPositionInitialized = false;
+  }
+  if (app.selected == 0) ImGui::PopStyleColor();
+
+  ImGui::SetNextItemWidth(-1.0f);
+  ImGui::InputTextWithHint("##outliner_filter", "Search scene...", app.outlinerFilter,
+                           sizeof(app.outlinerFilter));
   ImGui::Separator();
+  ImGui::Columns(2, "outliner_columns", false);
+  ImGui::TextDisabled("Item Label");
+  ImGui::NextColumn();
+  ImGui::TextDisabled("Type");
+  ImGui::NextColumn();
+  ImGui::Columns(1);
+  ImGui::Separator();
+  ImGui::BeginChild("outliner_nodes", ImVec2(0, -82), false);
+  int objectCount = 0;
+  for (const Node &node : app.doc.nodes) {
+    if (node.id != 1) ++objectCount;
+    if (node.parent == 0 || app.doc.find(node.parent) == nullptr)
+      draw_node(app, node.id, 0);
+  }
 
-  static int type = 1;
-  ImGui::SetNextItemWidth(-70);
-  ImGui::Combo("##newtype", &type, kTypes, IM_ARRAYSIZE(kTypes));
+  if (objectCount == 0) {
+    ImGui::Spacing();
+    ImGui::Spacing();
+    ImGui::TextDisabled("No objects in this scene");
+    ImGui::TextWrapped("Use + Add in the main toolbar to place your first object.");
+  }
+  ImGui::EndChild();
+
+  ImGui::TextDisabled("%d objects  |  %d selected", objectCount,
+                      app.selected > 0 ? 1 : 0);
   ImGui::SameLine();
-  if (ImGui::Button("Add")) {
+  if (ImGui::SmallButton("Rename")) app.renameSelected = app.selected > 0;
+  ImGui::SameLine();
+  if (ImGui::SmallButton("Delete") && app.selected > 1) {
     app.snapshot();
-    app.selected = app.doc.add_node(kTypes[type], kTypes[type], app.selected > 0 ? app.selected : 1);
-    app.log("added %s node", kTypes[type]);
+    app.doc.remove_node(app.selected);
+    app.selected = 1;
+    app.contextInspectorOpen = false;
+    app.log("deleted node");
   }
-  if (ImGui::Button("Del")) {
-    if (app.selected > 1) {
-      app.snapshot();
-      app.doc.remove_node(app.selected);
-      app.selected = 1;
-      app.log("deleted node");
-    } else {
-      app.log("cannot delete Root");
-    }
-  }
-  ImGui::SameLine();
-  if (ImGui::Button("Rename")) app.renameSelected = app.selected > 0;
-  ImGui::Separator();
-
-  for (const Node &n : app.doc.nodes)
-    if (n.parent == 0 || app.doc.find(n.parent) == nullptr) draw_node(app, n.id, 0);
-
-  ImGui::Separator();
-  ImGui::TextDisabled("drag a node onto another to reparent");
-  ImGui::TextDisabled("F2 rename  |  Del delete");
   ImGui::End();
 }

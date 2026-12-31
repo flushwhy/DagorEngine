@@ -1,5 +1,6 @@
 #include "editor_app.h"
 #include "material_palette.h"
+#include "viewport_helpers.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -12,10 +13,17 @@ constexpr float pi = 3.14159265358979323846f;
 struct View {
   ImVec2 center;
   float scale, cy, sy, cp, sp;
-  ImVec2 project(V v, float *depth = nullptr) const {
-    float rx = v[0] * cy - v[2] * sy, rz = v[0] * sy + v[2] * cy;
-    if (depth) *depth = cp * rz + sp * v[1];
-    return {center.x + rx * scale, center.y + (sp * rz - cp * v[1]) * scale};
+  bool perspective = false;
+  float cameraDistance = 24.0f;
+  float viewportHeight = 600.0f;
+  float fovDegrees = 53.0f;
+
+  ImVec2 project(V point, float *depth = nullptr) const {
+    float viewDepth = cp * (point[0] * sy + point[2] * cy) + sp * point[1];
+    float viewScale = perspective
+        ? camera_perspective_scale(viewportHeight, fovDegrees, cameraDistance, viewDepth)
+        : scale;
+    return project_viewport_point(center, viewScale, cy, sy, cp, sp, point, depth);
   }
 };
 struct Face { V a, b, c; ImU32 color; };
@@ -29,6 +37,7 @@ V normalized(V a) {
 }
 ImU32 lit_color(ImU32 base, V normal, float occlusion, const EditorApp &app, V position, const std::vector<Node> &lights)
 {
+  if (app.shading == ShadingMode::Unlit) return base;
   const Environment &env = app.doc.environment;
   normal = normalized(normal);
   float elevation = env.sunElevation * pi / 180.0f;
@@ -102,28 +111,35 @@ ImU32 lit_color(ImU32 base, V normal, float occlusion, const EditorApp &app, V p
   auto channel = [&](int i) { return (int)(std::clamp(output[i], 0.0f, 1.0f) * 255.0f + 0.5f); };
   return IM_COL32(channel(0), channel(1), channel(2), (base >> 24) & 255);
 }
-void backdrop(ImDrawList *dl, ImVec2 p, ImVec2 size, const Environment &env)
+void backdrop(ImDrawList *drawList, ImVec2 position, ImVec2 size, const Environment &env)
 {
-  float horizon = p.y + size.y * 0.46f;
-  auto color = [](const V &v) {
-    return IM_COL32((int)(std::clamp(v[0],0.0f,1.0f)*255),
-                    (int)(std::clamp(v[1],0.0f,1.0f)*255),
-                    (int)(std::clamp(v[2],0.0f,1.0f)*255), 255);
+  // Keep the sky readable without a hard horizon competing with the grid.
+  auto color = [](const V &value) {
+    return IM_COL32(
+        (int)(std::clamp(value[0], 0.0f, 1.0f) * 255.0f),
+        (int)(std::clamp(value[1], 0.0f, 1.0f) * 255.0f),
+        (int)(std::clamp(value[2], 0.0f, 1.0f) * 255.0f), 255);
   };
-  ImU32 zenith = color(env.skyTop);
-  ImU32 sky = color(env.skyHorizon);
-  ImU32 haze = color(env.fogEnabled ? env.fogColor : env.skyHorizon);
-  ImU32 ground = color(env.groundColor);
-  V bottomColor = {env.groundColor[0]*0.65f, env.groundColor[1]*0.65f, env.groundColor[2]*0.65f};
-  ImU32 bottom = color(bottomColor);
-  auto band = [&](float y0, float y1, ImU32 a, ImU32 b) {
-    dl->AddRectFilledMultiColor({p.x,y0},{p.x+size.x,y1},a,a,b,b);
-  };
-  band(p.y, horizon-12, zenith, sky);
-  band(horizon-12, horizon+12, sky, haze);
-  band(horizon+12, p.y+size.y*0.75f, haze, ground);
-  band(p.y+size.y*0.75f, p.y+size.y, ground, bottom);
+
+  V top = {env.skyTop[0] * 0.42f + 0.055f,
+           env.skyTop[1] * 0.42f + 0.075f,
+           env.skyTop[2] * 0.42f + 0.095f};
+  V middle = {env.skyHorizon[0] * 0.32f + 0.075f,
+              env.skyHorizon[1] * 0.32f + 0.095f,
+              env.skyHorizon[2] * 0.32f + 0.11f};
+  V bottom = {env.groundColor[0] * 0.28f + 0.045f,
+              env.groundColor[1] * 0.28f + 0.05f,
+              env.groundColor[2] * 0.28f + 0.055f};
+
+  float middleY = position.y + size.y * 0.54f;
+  drawList->AddRectFilledMultiColor(
+      position, {position.x + size.x, middleY},
+      color(top), color(top), color(middle), color(middle));
+  drawList->AddRectFilledMultiColor(
+      {position.x, middleY}, {position.x + size.x, position.y + size.y},
+      color(middle), color(middle), color(bottom), color(bottom));
 }
+
 V transform(V v, const Node &n)
 {
   for (int i = 0; i < 3; ++i) v[i] *= n.scale[i];
@@ -171,6 +187,8 @@ std::vector<Face> proxy(const Node &n)
   } else if (n.type == "Plane") {
     f.push_back({{-1,0,-1},{1,0,-1},{1,0,1},col});
     f.push_back({{-1,0,-1},{1,0,1},{-1,0,1},col});
+  } else if (n.type == "Marker") {
+    add_box(f, {-0.12f,-0.12f,-0.12f}, {0.12f,0.12f,0.12f}, col);
   } else if (n.type == "Camera") {
     add_box(f, {-0.65f,-0.45f,-0.5f}, {0.65f,0.45f,0.5f}, col);
     V p[] = {{-0.7f,-0.5f,1},{0.7f,-0.5f,1},{0.7f,0.5f,1},{-0.7f,0.5f,1}};
@@ -292,42 +310,128 @@ int draw_gizmo(ImDrawList *dl, Project project, V origin, TransformMode mode, Im
 }
 
 template <class Project>
-void ghost_node(ImDrawList *dl, Project project, const Node &n, ImU32 color)
+void draw_spatial_animation_overlay(EditorApp &app, ImDrawList *drawList, Project project)
 {
-  for (const Face &f:proxy(n)) {
-    ImVec2 a=project(transform(f.a,n)), b=project(transform(f.b,n)), c=project(transform(f.c,n));
-    dl->AddLine(a,b,color,0.8f); dl->AddLine(b,c,color,0.8f); dl->AddLine(c,a,color,0.8f);
+  for (const Node &node : app.doc.nodes) {
+    bool hasAnimation = !node.keys[0].empty() || !node.keys[1].empty() ||
+                        !node.keys[2].empty();
+    if (!node.visible || !hasAnimation) continue;
+
+    Node current = app.preview_node_at(node, app.animTime);
+    ImVec2 joint = project({current.pos[0], current.pos[1], current.pos[2]});
+    const Node *parent = app.doc.find(node.parent);
+    if (parent && parent->id != node.id) {
+      Node parentPose = app.preview_node_at(*parent, app.animTime);
+      ImVec2 parentPoint = project({parentPose.pos[0], parentPose.pos[1], parentPose.pos[2]});
+      drawList->AddLine(parentPoint, joint, IM_COL32(120, 190, 220, 210), 2.0f);
+      drawList->AddCircleFilled(parentPoint, 3.5f, IM_COL32(120, 190, 220, 240), 10);
+    }
+    drawList->AddCircleFilled(joint, 5.0f, IM_COL32(130, 220, 235, 255), 12);
+    drawList->AddCircle(joint, 7.0f, IM_COL32(25, 35, 42, 255), 12, 1.5f);
+
+    const auto &positionKeys = node.keys[0];
+    if (positionKeys.size() > 1) {
+      float firstTime = positionKeys.front().time;
+      float lastTime = positionKeys.back().time;
+      Node firstPose = app.preview_node_at(node, firstTime);
+      ImVec2 previous = project({firstPose.pos[0], firstPose.pos[1], firstPose.pos[2]});
+      for (int sample = 1; sample <= 32; ++sample) {
+        float time = firstTime + (lastTime - firstTime) * sample / 32.0f;
+        Node pose = app.preview_node_at(node, time);
+        ImVec2 point = project({pose.pos[0], pose.pos[1], pose.pos[2]});
+        drawList->AddLine(previous, point, IM_COL32(255, 220, 155, 190), 1.8f);
+        previous = point;
+      }
+    }
+  }
+
+  const Node *selected = app.doc.find(app.selected);
+  if (selected && (!selected->keys[0].empty() || !selected->keys[1].empty() ||
+                   !selected->keys[2].empty())) {
+    for (const Notify &event : app.doc.events) {
+      Node pose = app.preview_node_at(*selected, event.time);
+      ImVec2 point = project({pose.pos[0], pose.pos[1], pose.pos[2]});
+      drawList->AddCircleFilled(point, 6.0f, IM_COL32(205, 125, 245, 255), 12);
+      drawList->AddText({point.x + 8, point.y - 18}, IM_COL32(230, 185, 255, 255),
+                        event.name.c_str());
+    }
+  }
+
+  for (const Node &node : app.doc.nodes) {
+    if (!node.visible) continue;
+    bool socket = node.tags.find("socket") != std::string::npos;
+    for (const auto &property : node.props)
+      socket = socket || property.first == "socket";
+    if (!socket) continue;
+
+    Node pose = app.preview_node(node);
+    ImVec2 point = project({pose.pos[0], pose.pos[1], pose.pos[2]});
+    drawList->AddCircle(point, 8.0f, IM_COL32(255, 190, 90, 255), 4, 2.0f);
+    drawList->AddText({point.x + 10, point.y - 8}, IM_COL32(255, 210, 150, 255),
+                      node.name.c_str());
   }
 }
-
 }
 
 void draw_viewport_canvas(EditorApp &app, bool landscape)
 {
   ImVec2 pos=ImGui::GetCursorScreenPos(), size=ImGui::GetContentRegionAvail();
   if (size.x < 20 || size.y < 20) return;
+  app.viewportMin = pos;
+  app.viewportMax = {pos.x + size.x, pos.y + size.y};
   ImGui::InvisibleButton("viewport_canvas",size,ImGuiButtonFlags_MouseButtonLeft|ImGuiButtonFlags_MouseButtonRight|ImGuiButtonFlags_MouseButtonMiddle);
   bool hovered=ImGui::IsItemHovered(), active=ImGui::IsItemActive();
   ImVec2 mouse=ImGui::GetMousePos();
-  if (!app.cam.topDown && hovered && ImGui::IsMouseDragging(ImGuiMouseButton_Right)) {
-    ImVec2 d=ImGui::GetMouseDragDelta(ImGuiMouseButton_Right);
-    app.cam.yaw-=d.x*0.008f; app.cam.pitch=std::clamp(app.cam.pitch+d.y*0.006f,0.08f,1.45f);
+  bool looking = hovered && ImGui::IsMouseDown(ImGuiMouseButton_Right);
+  if (!app.cam.topDown && looking && ImGui::IsMouseDragging(ImGuiMouseButton_Right)) {
+    ImVec2 drag = ImGui::GetMouseDragDelta(ImGuiMouseButton_Right);
+    app.cam.yaw -= drag.x * 0.008f;
+    app.cam.pitch = std::clamp(app.cam.pitch + drag.y * 0.006f, 0.08f, 1.48f);
     ImGui::ResetMouseDragDelta(ImGuiMouseButton_Right);
   }
+  if (looking) {
+    float forward = (ImGui::IsKeyDown(ImGuiKey_W) ? 1.0f : 0.0f) -
+                    (ImGui::IsKeyDown(ImGuiKey_S) ? 1.0f : 0.0f);
+    float right = (ImGui::IsKeyDown(ImGuiKey_D) ? 1.0f : 0.0f) -
+                  (ImGui::IsKeyDown(ImGuiKey_A) ? 1.0f : 0.0f);
+    float vertical = (ImGui::IsKeyDown(ImGuiKey_E) ? 1.0f : 0.0f) -
+                     (ImGui::IsKeyDown(ImGuiKey_Q) ? 1.0f : 0.0f);
+    auto movement = camera_fly_delta(app.cam.yaw, app.cam.pitch, app.cam.flySpeed,
+        forward, right, vertical, ImGui::GetIO().DeltaTime, ImGui::GetIO().KeyShift);
+    for (int axis = 0; axis < 3; ++axis) app.cam.target[axis] += movement[axis];
+    if (ImGui::GetIO().MouseWheel != 0.0f) {
+      app.cam.flySpeed = std::clamp(app.cam.flySpeed *
+          std::exp(ImGui::GetIO().MouseWheel * 0.18f), 0.5f, 80.0f);
+    }
+  }
   if (hovered && ImGui::IsMouseDragging(ImGuiMouseButton_Middle)) {
-    ImVec2 d=ImGui::GetMouseDragDelta(ImGuiMouseButton_Middle);
-    float s=size.x/(app.cam.dist*1.5f), cy=std::cos(app.cam.yaw), sy=std::sin(app.cam.yaw);
-    if (app.cam.topDown) { cy=1; sy=0; s=std::min(size.x/(app.cam.dist*1.5f),size.y/app.cam.dist); }
-    app.cam.target[0]-=(d.x*cy+d.y*sy)/s; app.cam.target[2]-=(-d.x*sy+d.y*cy)/s;
+    ImVec2 drag = ImGui::GetMouseDragDelta(ImGuiMouseButton_Middle);
+    if (ImGui::GetIO().KeyShift) {
+      float halfFov = app.cam.fov * pi / 360.0f;
+      float focalLength = size.y / (2.0f * std::tan(halfFov));
+      float unitsPerPixel = app.cam.dist / focalLength;
+      auto movement = camera_pan_delta(app.cam.yaw, app.cam.pitch, unitsPerPixel,
+                                       drag.x, drag.y);
+      for (int axis = 0; axis < 3; ++axis) app.cam.target[axis] += movement[axis];
+    } else {
+      app.cam.yaw -= drag.x * 0.008f;
+      app.cam.pitch = std::clamp(app.cam.pitch + drag.y * 0.006f, 0.08f, 1.48f);
+    }
     ImGui::ResetMouseDragDelta(ImGuiMouseButton_Middle);
   }
-  if (hovered) app.cam.dist=std::clamp(app.cam.dist*std::exp(-ImGui::GetIO().MouseWheel*0.12f),4.0f,120.0f);
+  if (hovered && !looking) {
+    // Keep the orbit pivot fixed while zooming; perspective depth handles the scale.
+    app.cam.dist = std::clamp(app.cam.dist *
+        std::exp(-ImGui::GetIO().MouseWheel * 0.12f), 0.75f, 500.0f);
+  }
+  float fovScale = 53.0f / std::max(20.0f, app.cam.fov);
   float viewScale=app.cam.topDown
     ? std::min(size.x/(app.cam.dist*1.5f),size.y/app.cam.dist)
-    : std::clamp(size.x/(app.cam.dist*1.5f),4.0f,90.0f);
+    : std::clamp(size.x/(app.cam.dist*1.5f),4.0f,90.0f) * fovScale;
   View view{{pos.x+size.x/2,pos.y+size.y/2},viewScale,
             app.cam.topDown?1.0f:std::cos(app.cam.yaw),app.cam.topDown?0.0f:std::sin(app.cam.yaw),
-            app.cam.topDown?0.0f:std::cos(app.cam.pitch),app.cam.topDown?1.0f:std::sin(app.cam.pitch)};
+            app.cam.topDown?0.0f:std::cos(app.cam.pitch),app.cam.topDown?1.0f:std::sin(app.cam.pitch),
+            app.perspectiveView && !app.cam.topDown, app.cam.dist, size.y, app.cam.fov};
   if (landscape) {
     float span = std::fabs(view.cy) + std::fabs(view.sy);
     float fit = std::min(size.x * 0.85f / (32 * span),
@@ -338,6 +442,12 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
     for (int i=0;i<3;++i) v[i]-=app.cam.target[i];
     return view.project(v,d);
   };
+  if (app.selected == 0) {
+    app.contextAnchor = {pos.x + size.x * 0.5f, pos.y + 28.0f};
+  } else if (const Node *selected = app.doc.find(app.selected)) {
+    Node preview = app.preview_node(*selected);
+    app.contextAnchor = project({preview.pos[0], preview.pos[1], preview.pos[2]});
+  }
   std::vector<Node> lights;
   for (const Node &source : app.doc.nodes)
     if (source.visible && source.type == "Light") lights.push_back(app.preview_node(source));
@@ -373,19 +483,30 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
         {d[0]-app.cam.target[0],d[1]-app.cam.target[1],d[2]-app.cam.target[2]},col);
     }
   } else {
+    if (app.showGrid) {
     float gridX=std::floor(app.cam.target[0]/2)*2, gridZ=std::floor(app.cam.target[2]/2)*2;
     for (int i=-30;i<=30;++i) for (int j=-30;j<30;j+=2) {
       auto gridLine=[&](V a,V b) {
         float dx=(a[0]+b[0])*0.5f-app.cam.target[0], dz=(a[2]+b[2])*0.5f-app.cam.target[2];
-        float fade=std::clamp(1.0f-std::hypot(dx,dz)/22.0f,0.0f,1.0f);
+        float fade=std::clamp(1.0f-std::hypot(dx,dz)/34.0f,0.0f,1.0f);
         if (app.cam.topDown) {
           bool major=(int)std::round(a[0])%5==0 && a[0]==b[0] ||
                      (int)std::round(a[2])%5==0 && a[2]==b[2];
           dl->AddLine(project(a),project(b),IM_COL32(125,140,148,major?85:42),1);
-        } else if (fade>0) dl->AddLine(project(a),project(b),IM_COL32(150,163,165,(int)(100*fade*fade)));
+        } else if (fade>0) {
+          bool major = (std::fabs(a[0] - std::round(a[0] / 5.0f) * 5.0f) < 0.01f &&
+                        std::fabs(a[0] - b[0]) < 0.01f) ||
+                       (std::fabs(a[2] - std::round(a[2] / 5.0f) * 5.0f) < 0.01f &&
+                        std::fabs(a[2] - b[2]) < 0.01f);
+          float fadeStrength = fade * (0.35f + 0.65f * fade);
+          int alpha = (int)((major ? 158.0f : 88.0f) * fadeStrength);
+          dl->AddLine(project(a), project(b), IM_COL32(166,181,188,alpha),
+                      major ? 1.35f : 0.95f);
+        }
       };
       gridLine({gridX+i,0,gridZ+j},{gridX+i,0,gridZ+j+2});
       gridLine({gridX+j,0,gridZ+i},{gridX+j+2,0,gridZ+i});
+    }
     }
     for (const Node &base:app.doc.nodes) {
       if (!base.visible || !show_helper(app,base)) continue;
@@ -417,12 +538,14 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
   ImDrawListFlags savedFlags = dl->Flags;
   dl->Flags &= ~ImDrawListFlags_AntiAliasedFill;
   auto drawFace=[&](const DrawFace &f) {
-    dl->AddTriangleFilled(f.a,f.b,f.c,f.color);
-    if (landscape && app.terrainWire) dl->AddTriangle(f.a,f.b,f.c,IM_COL32(155,199,190,115),0.8f);
+    if (app.shading != ShadingMode::Wireframe)
+      dl->AddTriangleFilled(f.a,f.b,f.c,f.color);
+    if ((landscape && app.terrainWire) || app.shading == ShadingMode::Wireframe)
+      dl->AddTriangle(f.a,f.b,f.c,IM_COL32(170,190,205,175),0.9f);
   };
   size_t firstObject=0;
   while (firstObject<faces.size() && faces[firstObject].ground) drawFace(faces[firstObject++]);
-  if (app.cam.topDown && !landscape) {
+  if (app.showGrid && app.cam.topDown && !landscape) {
     float gx=std::floor(app.cam.target[0]), gz=std::floor(app.cam.target[2]);
     for (int i=-30;i<=30;++i) {
       ImU32 col=IM_COL32(150,165,172,(i%5==0)?58:27);
@@ -431,6 +554,8 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
     }
   }
   if (!landscape) {
+    dl->AddLine(project({-100,0,0}), project({100,0,0}), IM_COL32(196,102,91,155), 2.0f);
+    dl->AddLine(project({0,0,-100}), project({0,0,100}), IM_COL32(105,155,205,155), 2.0f);
     // A single feathered footprint per eligible object, drawn over the floor.
     ImVec2 uv=ImGui::GetFontTexUvWhitePixel();
     for (const Node &base:app.doc.nodes) {
@@ -472,6 +597,32 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
   }
   for (size_t i=firstObject;i<faces.size();++i) drawFace(faces[i]);
   dl->Flags = savedFlags;
+  if (!landscape) {
+    if (const Node *selectedNode = app.doc.find(app.selected)) {
+      Node selectedPose = app.preview_node(*selectedNode);
+      ImU32 outline = IM_COL32(255, 205, 92, 245);
+      for (const Face &face : proxy(selectedPose)) {
+        ImVec2 points[] = {project(transform(face.a, selectedPose)),
+                           project(transform(face.b, selectedPose)),
+                           project(transform(face.c, selectedPose))};
+        dl->AddPolyline(points, 3, outline, ImDrawFlags_Closed, 2.0f);
+      }
+    }
+    ImVec2 triad = {pos.x + 28.0f, pos.y + size.y - 30.0f};
+    const ImU32 axisColors[] = {IM_COL32(235,85,95,255), IM_COL32(100,220,120,255),
+                                IM_COL32(90,150,240,255)};
+    V axes[] = {{1,0,0},{0,1,0},{0,0,1}};
+    const char *axisNames[] = {"X", "Y", "Z"};
+    for (int axis = 0; axis < 3; ++axis) {
+      ImVec2 end = project(axes[axis]);
+      ImVec2 direction = {end.x - view.center.x, end.y - view.center.y};
+      float length = std::max(0.001f, std::hypot(direction.x, direction.y));
+      direction.x /= length; direction.y /= length;
+      ImVec2 tip = {triad.x + direction.x * 19.0f, triad.y + direction.y * 19.0f};
+      dl->AddLine(triad, tip, axisColors[axis], 2.0f);
+      dl->AddText({tip.x + 2.0f, tip.y - 7.0f}, axisColors[axis], axisNames[axis]);
+    }
+  }
   if (landscape && (hovered || active)) {
     // Intersect the orthographic mouse ray with the sampled height surface.
     float y=0,wx=0,wz=0;
@@ -495,164 +646,204 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
       }
     }
   }
-  if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
+  if ((hovered || ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) &&
       !ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_F)) {
     if (const Node *n=app.doc.find(app.selected)) {
       Node framed=app.preview_node(*n);
       for (int i=0;i<3;++i) app.cam.target[i]=framed.pos[i];
       app.cam.dist=std::clamp(8.0f*std::max({1.0f,std::fabs(framed.scale[0]),
-        std::fabs(framed.scale[1]),std::fabs(framed.scale[2])}),4.0f,120.0f);
+        std::fabs(framed.scale[1]),std::fabs(framed.scale[2])}),0.75f,500.0f);
     }
   }
-  if (app.workspace == Workspace::Animation && !landscape) {
-    const Node *n=app.doc.find(app.selected);
-    if (n && !n->keys[0].empty()) {
-      const auto &keys=n->keys[0];
-      auto path_point=[&](float time) {
-        Node at=app.preview_node_at(*n,time);
-        return project({at.pos[0],at.pos[1],at.pos[2]});
-      };
-      ImVec2 prev=path_point(keys.front().time);
-      for (size_t i=1;i<keys.size();++i) {
-        ImVec2 p=path_point(keys[i].time);
-        dl->AddLine(prev,p,IM_COL32(245,191,93,255),2.5f); prev=p;
-      }
-      int first=(int)std::ceil(keys.front().time*app.doc.fps);
-      int last=(int)std::floor(keys.back().time*app.doc.fps);
-      for (int frame=first;frame<=last && frame-first<7200;++frame)
-        dl->AddCircleFilled(path_point((float)frame/app.doc.fps),2,IM_COL32(255,219,143,220),8);
-      if (app.onionSkin) {
-        int current=app.timelineNode==n->id && app.timelineTrack==0 ? app.timelineKey : -1;
-        if (current>=0 && current<(int)keys.size()) {
-          if (current>0) ghost_node(dl,project,app.preview_node_at(*n,keys[current-1].time),IM_COL32(105,190,245,75));
-          if (current+1<(int)keys.size()) ghost_node(dl,project,app.preview_node_at(*n,keys[current+1].time),IM_COL32(105,190,245,75));
-        }
-      }
-      for (const auto &event:app.doc.events) {
-        ImVec2 p=path_point(event.time);
-        dl->AddCircleFilled(p,5,IM_COL32(205,125,245,255));
-        dl->AddText({p.x+7,p.y-17},IM_COL32(230,185,255,255),event.name.c_str());
-      }
-      for (int i=0;i<(int)keys.size();++i) {
-        const auto &v=keys[i].value;
-        ImVec2 p=project(v);
-        if (app.smokeTest && i==1 && app.smokeKeyScreen.x==0) app.smokeKeyScreen=p;
-        bool selected=app.timelineNode==n->id && app.timelineTrack==0 && app.timelineKey==i;
-        bool hover=std::hypot(mouse.x-p.x,mouse.y-p.y)<10;
-        dl->AddCircleFilled(p,selected?7:6,selected?IM_COL32(255,235,140,255):
-          hover?IM_COL32(255,255,210,255):IM_COL32(245,175,70,255));
-        dl->AddCircle(p,selected?9:8,IM_COL32(45,35,25,255),16,1.5f);
-      }
-    }
-  }
-  if (!landscape && (app.workspace == Workspace::Scene || app.workspace == Workspace::Animation)) {
+  if (app.workspace == Workspace::Animation && !landscape)
+    draw_spatial_animation_overlay(app, dl, project);
+
+  if (!landscape && (app.workspace == Workspace::Scene ||
+                     app.workspace == Workspace::Animation)) {
     struct Drag {
-      bool active=false, key=false;
-      int node=0, index=-1, axis=-1;
-      TransformMode mode=TransformMode::Translate;
-      ImVec2 start{}, dir{};
+      bool active = false;
+      int node = 0;
+      int axis = -1;
+      TransformMode mode = TransformMode::Translate;
+      ImVec2 start{};
+      ImVec2 direction{};
       V initial{};
     };
     static Drag drag;
-    bool animation=app.workspace==Workspace::Animation;
-    Node *node=app.doc.find(app.selected);
-    int key=animation && app.timelineNode==app.selected && app.timelineTrack==0 ? app.timelineKey : -1;
-    bool validKey=node && key>=0 && key<(int)node->keys[0].size();
+    Node *selected = app.doc.find(app.selected);
+    bool showGizmo = app.workspace == Workspace::Scene && app.transform != TransformMode::Select &&
+                     selected && selected->id != 1;
     V origin{};
-    bool showGizmo=node && (animation?validKey:node->id!=1);
-    if (showGizmo) origin=animation?node->keys[0][key].value:V{node->pos[0],node->pos[1],node->pos[2]};
-    ImVec2 dir{};
-    int axis=-1;
-    TransformMode mode=animation?TransformMode::Translate:app.transform;
-    if (showGizmo) axis=draw_gizmo(dl,project,origin,mode,mouse,drag.active?drag.axis:-1,view.scale,dir);
-    int point=-1;
-    if (animation && node) {
-      float nearest=10;
-      for (int i=0;i<(int)node->keys[0].size();++i) {
-        ImVec2 p=project(node->keys[0][i].value);
-        float d=std::hypot(mouse.x-p.x,mouse.y-p.y);
-        if (d<nearest) { nearest=d; point=i; }
-      }
-    }
+    if (showGizmo) origin = {selected->pos[0], selected->pos[1], selected->pos[2]};
+    ImVec2 direction{};
+    int axis = -1;
+    if (showGizmo)
+      axis = draw_gizmo(dl, project, origin, app.transform, mouse,
+                        drag.active ? drag.axis : -1, view.scale, direction);
+
     if (!drag.active && hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-      if (axis>=0 && showGizmo && point<0) {
-        app.snapshot(); drag={true,animation,app.selected,key,axis,mode,mouse,dir,origin};
-        if (!animation && node) {
-          const float *v=mode==TransformMode::Translate?node->pos:mode==TransformMode::Rotate?node->rot:node->scale;
-          std::copy(v,v+3,drag.initial.begin());
-        }
-      } else if (animation && point>=0 && node) {
-        app.select_key(0,point); app.snapshot();
-        drag={true,true,node->id,point,-1,TransformMode::Translate,mouse,{},node->keys[0][point].value};
-      } else if (!animation && axis<0) {
-        float bestDepth=-1e30f; int picked=0;
-        for (const Node &obj:app.doc.nodes) {
-          if (!obj.visible || !show_helper(app,obj)) continue;
-          for (const Face &f:proxy(obj)) {
-            float da,db,dc;
-            ImVec2 a=project(transform(f.a,obj),&da), b=project(transform(f.b,obj),&db), c=project(transform(f.c,obj),&dc);
-            auto side=[&](ImVec2 u,ImVec2 v) { return (mouse.x-u.x)*(v.y-u.y)-(mouse.y-u.y)*(v.x-u.x); };
-            float s1=side(a,b),s2=side(b,c),s3=side(c,a);
-            float area=(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
-            if (std::fabs(area)<0.001f) continue;
-            if ((s1>=0 && s2>=0 && s3>=0) || (s1<=0 && s2<=0 && s3<=0)) {
-              float depth=(da+db+dc)/3;
-              if (depth>bestDepth) { bestDepth=depth; picked=obj.id; }
+      if (axis >= 0 && showGizmo) {
+        app.snapshot();
+        const float *values = app.transform == TransformMode::Translate ? selected->pos :
+          app.transform == TransformMode::Rotate ? selected->rot : selected->scale;
+        std::copy(values, values + 3, drag.initial.begin());
+        drag = {true, selected->id, axis, app.transform, mouse, direction, drag.initial};
+      } else {
+        float bestDepth = -1e30f;
+        int picked = 0;
+        for (const Node &object : app.doc.nodes) {
+          if (!object.visible || !show_helper(app, object)) continue;
+          for (const Face &face : proxy(object)) {
+            float depthA, depthB, depthC;
+            ImVec2 a = project(transform(face.a, object), &depthA);
+            ImVec2 b = project(transform(face.b, object), &depthB);
+            ImVec2 c = project(transform(face.c, object), &depthC);
+            auto side = [&](ImVec2 from, ImVec2 to) {
+              return (mouse.x - from.x) * (to.y - from.y) -
+                     (mouse.y - from.y) * (to.x - from.x);
+            };
+            float sideA = side(a, b);
+            float sideB = side(b, c);
+            float sideC = side(c, a);
+            float area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+            if (std::fabs(area) < 0.001f) continue;
+            bool inside = (sideA >= 0 && sideB >= 0 && sideC >= 0) ||
+                          (sideA <= 0 && sideB <= 0 && sideC <= 0);
+            if (!inside) continue;
+            float depth = (depthA + depthB + depthC) / 3.0f;
+            if (depth > bestDepth) {
+              bestDepth = depth;
+              picked = object.id;
             }
           }
         }
-        if (picked) app.selected=picked;
+        if (picked != 0) {
+          app.selected = picked;
+          app.contextInspectorOpen = true;
+          if (!app.contextInspectorPinned) app.contextPositionInitialized = false;
+          const Node *object = app.doc.find(picked);
+          if (object) {
+            Node pose = app.preview_node(*object);
+            app.contextAnchor = project({pose.pos[0], pose.pos[1], pose.pos[2]});
+          }
+        } else if (!app.contextInspectorPinned) {
+          app.contextInspectorOpen = false;
+        }
       }
     }
-    if (drag.active && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-      Node *d=app.doc.find(drag.node);
-      if (d) {
-        float dx=mouse.x-drag.start.x,dy=mouse.y-drag.start.y;
-        V value=drag.initial;
-        if (drag.axis<0) {
-          float rx=dx/view.scale, rz=dy/(view.scale*view.sp);
-          value[0]+=rx*view.cy+rz*view.sy; value[2]+=-rx*view.sy+rz*view.cy;
-          if (app.cam.topDown && app.gridSnap) for (int i:{0,2})
-            value[i]=std::round(value[i]/app.gridStep)*app.gridStep;
-        } else {
-          float denom=std::max(0.0001f,drag.dir.x*drag.dir.x+drag.dir.y*drag.dir.y);
-          float delta=(dx*drag.dir.x+dy*drag.dir.y)/denom;
-          if (drag.mode==TransformMode::Rotate) delta=(dx*drag.dir.x+dy*drag.dir.y)*0.8f;
-          if (drag.mode==TransformMode::Scale) delta*=0.5f;
-          value[drag.axis]+=delta;
-          if (app.cam.topDown && app.gridSnap && drag.mode==TransformMode::Translate)
-            value[drag.axis]=std::round(value[drag.axis]/app.gridStep)*app.gridStep;
-          if (drag.mode==TransformMode::Scale) value[drag.axis]=std::max(0.01f,value[drag.axis]);
-        }
-        if (drag.key && drag.node==app.selected) app.set_position_key(drag.index,value);
-        else if (!drag.key) {
-          float *v=drag.mode==TransformMode::Translate?d->pos:drag.mode==TransformMode::Rotate?d->rot:d->scale;
-          std::copy(value.begin(),value.end(),v);
-        }
+
+    if (app.workspace == Workspace::Scene && drag.active &&
+        ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+      Node *object = app.doc.find(drag.node);
+      if (object) {
+        float deltaX = mouse.x - drag.start.x;
+        float deltaY = mouse.y - drag.start.y;
+        V value = drag.initial;
+        float denominator = std::max(0.0001f,
+            drag.direction.x * drag.direction.x + drag.direction.y * drag.direction.y);
+        float amount = (deltaX * drag.direction.x + deltaY * drag.direction.y) / denominator;
+        if (drag.mode == TransformMode::Rotate) amount *= 0.8f;
+        if (drag.mode == TransformMode::Scale) amount *= 0.5f;
+        value[drag.axis] += amount;
+        if (drag.mode == TransformMode::Scale)
+          value[drag.axis] = std::max(0.01f, value[drag.axis]);
+        float *target = drag.mode == TransformMode::Translate ? object->pos :
+          drag.mode == TransformMode::Rotate ? object->rot : object->scale;
+        std::copy(value.begin(), value.end(), target);
       }
-    } else drag.active=false;
+    } else {
+      drag.active = false;
+    }
   }
   dl->PopClipRect();
 }
 
+void draw_viewport_context_inspector(EditorApp &app)
+{
+  if (!app.contextInspectorOpen || app.workspace == Workspace::Landscape) return;
+
+  ImVec2 desired = app.contextInspectorPinned && app.contextPositionInitialized
+      ? app.contextPosition : ImVec2(app.contextAnchor.x + 14.0f, app.contextAnchor.y + 14.0f);
+  ImVec2 position = clamp_popup_position(desired, app.contextSize,
+                                         app.viewportMin, app.viewportMax);
+  ImGui::SetNextWindowPos(position, ImGuiCond_Always);
+  float maxWidth = std::max(220.0f, app.viewportMax.x - app.viewportMin.x - 12.0f);
+  float maxHeight = std::max(180.0f, app.viewportMax.y - app.viewportMin.y - 12.0f);
+  ImGui::SetNextWindowSizeConstraints({std::min(280.0f, maxWidth), 160.0f},
+                                      {std::min(420.0f, maxWidth), maxHeight});
+
+  ImGuiWindowFlags flags = ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings |
+      ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse;
+  if (!app.contextInspectorPinned) flags |= ImGuiWindowFlags_NoMove;
+  if (ImGui::Begin("Context Inspector", nullptr, flags)) {
+    bool pinned = app.contextInspectorPinned;
+    if (ImGui::Checkbox("Pin", &pinned)) {
+      app.contextInspectorPinned = pinned;
+      app.contextPositionInitialized = pinned;
+    }
+    ImGui::SameLine();
+    ImGui::TextDisabled("Esc to close");
+    ImGui::Separator();
+    draw_contextual_inspector(app);
+  }
+  app.contextPosition = ImGui::GetWindowPos();
+  app.contextSize = ImGui::GetWindowSize();
+  app.contextPositionInitialized = true;
+  ImGui::End();
+}
+
+void draw_viewport_toolbar(EditorApp &app)
+{
+  const char *labels[] = {"Select", "Move", "Rotate", "Scale"};
+  TransformMode modes[] = {TransformMode::Select, TransformMode::Translate,
+                           TransformMode::Rotate, TransformMode::Scale};
+  for (int index = 0; index < 4; ++index) {
+    bool active = app.transform == modes[index];
+    if (active) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.26f, 0.44f, 0.56f, 1));
+    if (ImGui::SmallButton(labels[index])) app.transform = modes[index];
+    if (active) ImGui::PopStyleColor();
+    if (index != 3) ImGui::SameLine();
+  }
+  ImGui::SameLine();
+  ImGui::Checkbox("Grid snap", &app.gridSnap);
+  ImGui::SameLine();
+  ImGui::Checkbox("Grid", &app.showGrid);
+  ImGui::SameLine(ImGui::GetWindowWidth() - 430.0f);
+  ImGui::TextDisabled("View");
+  ImGui::SameLine();
+  const char *viewNames[] = {"Perspective", "Isometric", "Top", "Front", "Side"};
+  int viewIndex = (int)app.cam.preset;
+  ImGui::SetNextItemWidth(122.0f);
+  if (ImGui::BeginCombo("##camera_view", viewNames[viewIndex])) {
+    for (int index = 0; index < IM_ARRAYSIZE(viewNames); ++index) {
+      if (ImGui::Selectable(viewNames[index], viewIndex == index))
+        app.set_camera_preset((CameraPreset)index);
+    }
+    ImGui::EndCombo();
+  }
+  ImGui::SameLine();
+  ImGui::TextDisabled("Fly %.1fx", app.cam.flySpeed);
+  ImGui::SameLine();
+  ImGui::TextDisabled("Shading");
+  ImGui::SameLine();
+  const char *shadingNames[] = {"Lit", "Unlit", "Wireframe"};
+  int shadingIndex = (int)app.shading;
+  ImGui::SetNextItemWidth(92.0f);
+  if (ImGui::BeginCombo("##shading_mode", shadingNames[shadingIndex])) {
+    for (int index = 0; index < IM_ARRAYSIZE(shadingNames); ++index) {
+      if (ImGui::Selectable(shadingNames[index], shadingIndex == index))
+        app.shading = (ShadingMode)index;
+    }
+    ImGui::EndCombo();
+  }
+}
+
 void draw_viewport_panel(EditorApp &app)
 {
-  ImGui::Begin("Viewport",nullptr,ImGuiWindowFlags_NoCollapse);
-  const char *labels[]={"T","R","S"};
-  TransformMode modes[]={TransformMode::Translate,TransformMode::Rotate,TransformMode::Scale};
-  for (int i=0;i<3;++i) {
-    bool selected=app.transform==modes[i];
-    if (selected) ImGui::PushStyleColor(ImGuiCol_Button,ImVec4(0.26f,0.44f,0.56f,1));
-    if (ImGui::Button(labels[i])) app.transform=modes[i];
-    if (selected) ImGui::PopStyleColor();
-    ImGui::SameLine();
-  }
-  if (ImGui::Button(app.cam.topDown?"Top-Down 2D [V]":"Isometric [V]")) app.cam.topDown=!app.cam.topDown;
-  ImGui::SameLine();
-  ImGui::Checkbox("Grid snap",&app.gridSnap);
-  ImGui::SameLine();
-  ImGui::TextDisabled("RMB orbit   MMB pan   wheel zoom   F frame");
+  ImGui::Begin("Viewport", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking);
+  draw_viewport_toolbar(app);
   ImGui::Separator();
-  draw_viewport_canvas(app,false);
+  draw_viewport_canvas(app, false);
+  draw_viewport_context_inspector(app);
   ImGui::End();
 }
