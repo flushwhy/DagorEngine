@@ -67,10 +67,10 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $version = xmake --version
+          $version = (xmake --version | Select-Object -First 1).Trim()
           Write-Output $version
 
-          if ($version -notmatch 'xmake v(3\.(0\.[3-9]|[1-9]\d*)|[4-9]\d*)') {
+          if ($version -notmatch '^xmake v(3\.(0\.[3-9]|[1-9]\d*)|[4-9]\d*)') {
             throw "Expected Xmake 3.0.3 or newer, got: $version"
           }
 
