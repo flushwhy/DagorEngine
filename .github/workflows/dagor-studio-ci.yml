@@ -62,7 +62,12 @@ jobs:
 
           # Xmake 3.0.3 adds Visual Studio 2026 detection.
           xmake update 3.0.3
+
+      - name: Configure on macOS
+        if: runner.os == 'macOS'
+        run: |
           xmake --version
+          xmake f -y --nvapi=n --ffx=n --agility=n --aftermath=n --ags=n --streamline=n
 
       - name: Set up the MSVC compiler
         if: runner.os == 'Windows'
@@ -70,16 +75,18 @@ jobs:
         with:
           arch: x64
 
-      - name: Configure without optional GPU SDKs
-        run: >-
-          xmake f -y
-          --nvapi=n
-          --ffx=n
-          --agility=n
-          --aftermath=n
-          --ags=n
-          --streamline=n
-          --vs=2026
+      - name: Configure on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = xmake --version
+          Write-Output $version
+
+          if ($version -notmatch 'xmake v3\.0\.3(?:\s|$)') {
+            throw "Expected Xmake 3.0.3 after update, got: $version"
+          }
+
+          xmake f -y --nvapi=n --ffx=n --agility=n --aftermath=n --ags=n --streamline=n --vs=2026
 
       - name: Build Dagor Studio
         run: xmake build dagor-studio
