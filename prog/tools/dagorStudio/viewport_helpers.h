@@ -18,6 +18,21 @@ inline ImVec2 project_viewport_point(ImVec2 center, float scale, float cosYaw,
           center.y + (sinPitch * depthAlongView - cosPitch * point[1]) * scale};
 }
 
+
+enum class DoubleClickTarget { None, Inspector, QuickContext };
+
+inline DoubleClickTarget double_click_target(bool doubleClicked, bool objectHit,
+                                             bool altDown, bool shiftDown)
+{
+  if (!doubleClicked || altDown || shiftDown) return DoubleClickTarget::None;
+  return objectHit ? DoubleClickTarget::Inspector : DoubleClickTarget::QuickContext;
+}
+
+inline bool dismiss_unpinned_context(bool escapePressed, bool pinned)
+{
+  return escapePressed && !pinned;
+}
+
 inline ImVec2 clamp_popup_position(ImVec2 desired, ImVec2 popupSize,
                                    ImVec2 boundsMin, ImVec2 boundsMax)
 {

@@ -1,5 +1,6 @@
 #include "editor_app.h"
 #include "ui_theme.h"
+#include "viewport_helpers.h"
 
 #include <algorithm>
 #include <cctype>
@@ -94,6 +95,7 @@ void draw_node(EditorApp &app, int id, int depth)
   ImGui::InvisibleButton("##outliner_row", ImVec2(rowWidth, kRowHeight));
   bool hovered = ImGui::IsItemHovered();
   bool clicked = ImGui::IsItemClicked();
+  bool doubleClicked = hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
   ImVec2 rowMin = ImGui::GetItemRectMin();
   ImVec2 rowMax = ImGui::GetItemRectMax();
   ImDrawList *draw = ImGui::GetWindowDrawList();
@@ -139,8 +141,18 @@ void draw_node(EditorApp &app, int id, int depth)
 
   if (clicked) {
     app.selected = id;
-    app.contextInspectorOpen = true;
-    if (!app.contextInspectorPinned) app.contextPositionInitialized = false;
+    if (double_click_target(doubleClicked, true, ImGui::GetIO().KeyAlt,
+                            ImGui::GetIO().KeyShift) == DoubleClickTarget::Inspector) {
+      app.contextAnchor = ImGui::GetMousePos();
+      ImGuiViewport *viewport = ImGui::GetMainViewport();
+      app.viewportMin = viewport->WorkPos;
+      app.viewportMax = {viewport->WorkPos.x + viewport->WorkSize.x,
+                         viewport->WorkPos.y + viewport->WorkSize.y};
+      app.contextInspectorOpen = true;
+      app.quickContextOpen = false;
+      app.contextOpenedFrame = ImGui::GetFrameCount();
+      if (!app.contextInspectorPinned) app.contextPositionInitialized = false;
+    }
     if (!children.empty() && ImGui::GetIO().MousePos.x < arrowX + 12.0f) {
       open = !open;
       ImGui::GetStateStorage()->SetBool(id, open);

@@ -93,3 +93,15 @@ input. Click the canvas to focus it for keyboard flight.
 Adjust **Fly speed** in the floating viewport tool strip to change movement
 speed. Camera keys stop while a text field is active and pointer gestures do
 not leak into the Outliner or pinned Inspector.
+
+
+## Context popovers
+
+Single-click an object in the Viewport or Outliner to select it. Double-click
+an object to open its floating Inspector beside the pointer. Double-click empty
+space in the Viewport to open Quick Context with Add Box, Add Light, Add Camera,
+Add Empty Node, Frame Selected, and Reset Camera actions. Option/Alt or Shift
+modifiers keep their camera gesture meaning and do not open a popover.
+
+Unpinned popovers close with Esc, a close button, or a click outside. Pin the
+Inspector to keep it open as a separate movable window.

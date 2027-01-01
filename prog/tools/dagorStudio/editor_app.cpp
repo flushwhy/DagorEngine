@@ -426,10 +426,11 @@ static void handle_shortcuts(EditorApp &app)
   if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_1)) app.workspace = Workspace::Scene;
   if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_2)) app.workspace = Workspace::Landscape;
   if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_3)) app.workspace = Workspace::Animation;
-  if (app.contextInspectorOpen && !app.contextInspectorPinned &&
-      ImGui::IsKeyPressed(ImGuiKey_Escape)) {
-    app.contextInspectorOpen = false;
-    app.contextInspectorPinned = false;
+  if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+    if (app.contextInspectorOpen &&
+        dismiss_unpinned_context(true, app.contextInspectorPinned))
+      app.contextInspectorOpen = false;
+    if (app.quickContextOpen) app.quickContextOpen = false;
   }
 
   if (ImGui::IsKeyPressed(ImGuiKey_F5)) app.launch_game();
@@ -509,6 +510,7 @@ int run_editor(EditorApp &app, int argc, char **argv)
     handle_shortcuts(app);
     app.advance_animation(io.DeltaTime);
 
+    app.contextPopupHovered = false;
     draw_top_bar(app);
     ImGuiViewport *mainViewport = ImGui::GetMainViewport();
     ImVec2 area = mainViewport->WorkPos;
@@ -581,6 +583,14 @@ int run_editor(EditorApp &app, int argc, char **argv)
                                       : ImVec4(0.48f, 0.73f, 0.66f, 1.0f),
                        app.sceneDirty ? "● Unsaved" : "✓ Saved");
     ImGui::End();
+
+    if ((app.contextInspectorOpen || app.quickContextOpen) &&
+        app.contextOpenedFrame != ImGui::GetFrameCount() &&
+        ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !app.contextPopupHovered) {
+      if (app.contextInspectorOpen && !app.contextInspectorPinned)
+        app.contextInspectorOpen = false;
+      app.quickContextOpen = false;
+    }
 
     if (diag_enabled() && diagFrame <= 4)
       for (ImGuiWindow *w : ImGui::GetCurrentContext()->Windows)
@@ -853,6 +863,17 @@ int editor_self_test()
   ImVec2 clampedRight = clamp_popup_position({490, 390}, {200, 100}, {0, 0}, {500, 400});
   check(clampedRight.x == 300 && clampedRight.y == 300);
   check(std::fabs(advance_playback_time(0.9f, 0.2f, 1.0f, 1.0f) - 0.1f) < 0.001f);
+
+  check(double_click_target(true, true, false, false) == DoubleClickTarget::Inspector);
+  check(double_click_target(true, false, false, false) == DoubleClickTarget::QuickContext);
+  check(double_click_target(true, true, true, false) == DoubleClickTarget::None);
+  check(double_click_target(true, true, false, true) == DoubleClickTarget::None);
+  check(double_click_target(false, true, false, false) == DoubleClickTarget::None);
+  check(dismiss_unpinned_context(true, false));
+  check(!dismiss_unpinned_context(true, true));
+  ImVec2 inspectorNearCursor = clamp_popup_position({470, 370}, {200, 100},
+                                                     {0, 0}, {500, 400});
+  check(inspectorNearCursor.x == 300 && inspectorNearCursor.y == 300);
 
   fleeb_plugin_registry_self_test(checks, failed);
 #if defined(FLEEB_PLUGIN_ENET_ENABLED)

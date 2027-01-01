@@ -40,6 +40,9 @@ struct EditorApp {
   char outlinerFilter[128] = "";
   bool contextInspectorOpen = false;
   bool contextInspectorPinned = false;
+  bool quickContextOpen = false;
+  bool contextPopupHovered = false;
+  int contextOpenedFrame = -1;
   bool contextPositionInitialized = false;
   ImVec2 contextAnchor{};
   ImVec2 contextPosition{};
@@ -104,6 +107,7 @@ void draw_viewport_toolbar(EditorApp &app);
 void draw_viewport_panel(EditorApp &app);
 void draw_viewport_canvas(EditorApp &app, bool landscape);
 void draw_viewport_context_inspector(EditorApp &app);
+void draw_quick_context(EditorApp &app);
 void draw_landscape_panel(EditorApp &app);
 void draw_animation_panel(EditorApp &app);
 void draw_console_panel(EditorApp &app);

@@ -791,7 +791,8 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
       axis = draw_gizmo(dl, project, origin, app.transform, mouse,
                         drag.active ? drag.axis : -1, view.scale, direction);
 
-    if (!drag.active && hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+    if (!drag.active && hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+        !io.KeyAlt && !io.KeyShift) {
       if (axis >= 0 && showGizmo) {
         app.snapshot();
         const float *values = app.transform == TransformMode::Translate ? selected->pos :
@@ -827,17 +828,21 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
             }
           }
         }
-        if (picked != 0) {
-          app.selected = picked;
+        DoubleClickTarget target = double_click_target(
+            ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left), picked != 0,
+            io.KeyAlt, io.KeyShift);
+        if (picked != 0) app.selected = picked;
+        if (target == DoubleClickTarget::Inspector) {
+          app.contextAnchor = mouse;
           app.contextInspectorOpen = true;
+          app.quickContextOpen = false;
+          app.contextOpenedFrame = ImGui::GetFrameCount();
           if (!app.contextInspectorPinned) app.contextPositionInitialized = false;
-          const Node *object = app.doc.find(picked);
-          if (object) {
-            Node pose = app.preview_node(*object);
-            app.contextAnchor = project({pose.pos[0], pose.pos[1], pose.pos[2]});
-          }
-        } else if (!app.contextInspectorPinned) {
+        } else if (target == DoubleClickTarget::QuickContext) {
+          app.contextAnchor = mouse;
+          app.quickContextOpen = true;
           app.contextInspectorOpen = false;
+          app.contextOpenedFrame = ImGui::GetFrameCount();
         }
       }
     }
@@ -918,20 +923,72 @@ void draw_viewport_context_inspector(EditorApp &app)
   ImGuiWindowFlags flags = ImGuiWindowFlags_NoCollapse;
   if (!app.contextInspectorPinned) flags |= ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove |
       ImGuiWindowFlags_NoResize;
-  if (ImGui::Begin("Context Inspector", nullptr, flags)) {
+  bool open = true;
+  if (ImGui::Begin("Context Inspector", &open, flags)) {
+    app.contextPopupHovered = app.contextPopupHovered || ImGui::IsWindowHovered();
     bool pinned = app.contextInspectorPinned;
     if (ImGui::Checkbox("Pin", &pinned)) {
       app.contextInspectorPinned = pinned;
       app.contextPositionInitialized = pinned;
     }
     ImGui::SameLine();
-    ImGui::TextDisabled("Esc to close");
+    ImGui::TextDisabled(app.contextInspectorPinned ? "Pinned · drag to move" : "Esc or click outside to close");
     ImGui::Separator();
     draw_contextual_inspector(app);
+  }
+  if (!open) {
+    app.contextInspectorOpen = false;
+    app.contextInspectorPinned = false;
   }
   app.contextPosition = ImGui::GetWindowPos();
   app.contextSize = ImGui::GetWindowSize();
   app.contextPositionInitialized = true;
+  ImGui::End();
+}
+
+void draw_quick_context(EditorApp &app)
+{
+  if (!app.quickContextOpen || app.workspace == Workspace::Landscape) return;
+  ImVec2 desired(app.contextAnchor.x + 12.0f, app.contextAnchor.y + 12.0f);
+  ImVec2 position = clamp_popup_position(desired, {220.0f, 250.0f},
+                                         app.viewportMin, app.viewportMax);
+  ImGui::SetNextWindowPos(position, ImGuiCond_Always);
+  ImGui::SetNextWindowSize({220.0f, 0.0f}, ImGuiCond_Always);
+  bool open = true;
+  if (ImGui::Begin("Quick Context", &open, ImGuiWindowFlags_AlwaysAutoResize |
+                    ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove)) {
+    app.contextPopupHovered = app.contextPopupHovered || ImGui::IsWindowHovered();
+    ImGui::TextDisabled("Quick actions");
+    ImGui::Separator();
+    auto addNode = [&](const char *name, const char *type) {
+      app.snapshot();
+      app.selected = app.doc.add_node(name, type);
+      app.contextInspectorOpen = true;
+      app.quickContextOpen = false;
+      app.contextAnchor = ImGui::GetMousePos();
+      app.contextOpenedFrame = ImGui::GetFrameCount();
+      if (!app.contextInspectorPinned) app.contextPositionInitialized = false;
+    };
+    if (ImGui::MenuItem("Add Box")) addNode("Box", "Box");
+    if (ImGui::MenuItem("Add Light")) addNode("Light", "Light");
+    if (ImGui::MenuItem("Add Camera")) addNode("Camera", "Camera");
+    if (ImGui::MenuItem("Add Empty Node")) addNode("Empty", "Node");
+    ImGui::Separator();
+    if (ImGui::MenuItem("Frame Selected", "F", false, app.selected > 1)) {
+      if (const Node *node = app.doc.find(app.selected)) {
+        Node pose = app.preview_node(*node);
+        for (int axis = 0; axis < 3; ++axis) app.cam.target[axis] = pose.pos[axis];
+        app.cam.dist = std::clamp(8.0f * std::max({1.0f, std::fabs(pose.scale[0]),
+            std::fabs(pose.scale[1]), std::fabs(pose.scale[2])}), 0.75f, 500.0f);
+      }
+      app.quickContextOpen = false;
+    }
+    if (ImGui::MenuItem("Reset Camera")) {
+      app.cam = EditorCamera{};
+      app.quickContextOpen = false;
+    }
+  }
+  if (!open) app.quickContextOpen = false;
   ImGui::End();
 }
 
@@ -1009,6 +1066,7 @@ void draw_viewport_panel(EditorApp &app)
   draw_viewport_canvas(app, false);
   draw_viewport_toolbar(app);
   draw_viewport_context_inspector(app);
+  draw_quick_context(app);
   ImGui::End();
   ImGui::PopStyleColor();
 }
