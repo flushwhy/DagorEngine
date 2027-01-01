@@ -1,6 +1,107 @@
-# How to Build
+# Build Fleeb Engine with Xmake
 
-## How to Build: Environment
+The recommended build for Fleeb Engine and Fleeb Studio uses Xmake.
+It works on **Windows x86_64** and **macOS ARM64**.
+
+You do not need the legacy Jam toolchain or tools-base.7z to build
+Fleeb Studio.
+
+## Requirements
+
+- Git
+- Xmake 3.0.3 or newer
+- A supported C++20 compiler
+  - Windows: Visual Studio 2022 or newer, with the C++ workload
+  - macOS ARM64: Xcode Command Line Tools
+
+Fleeb Engine uses **C++20** by default.
+
+The six optional GPU SDK switches are all off by default:
+
+- nvapi
+- ffx (FidelityFX)
+- agility (DirectX Agility SDK)
+- aftermath (NVIDIA Nsight Aftermath)
+- ags (AMD GPU Services)
+- streamline (NVIDIA Streamline)
+
+None of these six SDKs is required for the default Fleeb Studio build.
+FMOD is a separate optional audio integration and is also off by default.
+
+## Get the source
+
+.. code-block:: console
+
+   git clone https://github.com/flushwhy/DagorEngine.git
+   cd DagorEngine
+
+## Configure and build
+
+### Windows x86_64
+
+Open a Visual Studio developer PowerShell with the x64 toolchain enabled.
+Then run:
+
+.. code-block:: powershell
+
+   xmake --version
+   xmake f -y --nvapi=n --ffx=n --agility=n --aftermath=n --ags=n --streamline=n
+   xmake build dagor-studio
+
+### macOS ARM64
+
+Install Xcode Command Line Tools and Xmake, then run:
+
+.. code-block:: bash
+
+   xmake --version
+   xmake f -y --nvapi=n --ffx=n --agility=n --aftermath=n --ags=n --streamline=n
+   xmake build dagor-studio
+
+## Run the self-tests
+
+After the build, run the Studio self-test executable.
+
+On macOS ARM64:
+
+.. code-block:: bash
+
+   ./build/macosx/arm64/release/dagor-studio --self-test
+
+On Windows, find the executable under the build directory:
+
+.. code-block:: powershell
+
+   $studio = Get-ChildItem build -Recurse -Filter dagor-studio.exe |
+     Select-Object -First 1
+   & $studio.FullName --self-test
+
+A successful run prints a Fleeb Studio self-test: PASS summary.
+The self-test checks the editor's core behavior without opening the GUI.
+
+## Optional Xmake integrations
+
+Optional integrations are disabled by default. Enable one only when its
+required SDK or plugin implementation is available.
+
+.. code-block:: bash
+
+   xmake f -y --plugin_enet=y
+   xmake f -y --plugin_steamaudio=y
+   xmake f -y --plugin_rive=y
+
+See [Fleeb Architecture and Plugins](../architecture-and-plugins.md) for
+the plugin ABI, memory tracking, and integration overview.
+
+## Legacy Upstream Reference: Jam builds and tool archives
+
+.. warning::
+
+   **Legacy upstream instructions.** The following pages describe the original
+   DagorEngine Jam workflow. They are preserved for reference only. Use the
+   Xmake instructions above for Fleeb Engine and Fleeb Studio.
+
+### How to Build: Environment
 
 ```{important}
 Requirements for building and using the Dagor Engine toolkit:
@@ -90,7 +191,7 @@ Requirements for building and using the Dagor Engine toolkit:
 8. Restart the command line console to make the new environment variables
    available.
 
-## How to Build: Prebuilt Binaries
+### How to Build: Prebuilt Binaries
 
 Download and extract additional binary files from the repository
 <https://github.com/GaijinEntertainment/DagorEngine/releases> into the
@@ -132,7 +233,7 @@ where
   [Directory Structure Overview](directory_structure.md).
   ```
 
-## How to Build: Build from Source Code
+### How to Build: Build from Source Code
 
 To build the **testGI** sample:
 
@@ -145,5 +246,3 @@ To build the **testGI** sample:
 
 3. Run `DagorEngine/build_all.cmd` to build the entire project toolkit from the
    source code. This process may take a considerable amount of time.
-
-

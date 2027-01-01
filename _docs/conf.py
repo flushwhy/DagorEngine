@@ -1,9 +1,10 @@
-# Configuration file for Dagor Documentation build with Sphinx
+# Configuration file for Fleeb Engine documentation with Sphinx
 
 import os
 import sys
 import time
 import subprocess
+import importlib.util
 
 # ==============================================================================
 # Path setup
@@ -13,23 +14,27 @@ import subprocess
 sys.path.insert(0, os.path.abspath('source/'))
 sys.path.insert(0, os.path.abspath('.'))
 sys.path.insert(0, os.path.abspath('..'))
+sys.path.insert(0, os.path.abspath('_lexers'))
 
 # ==============================================================================
 # General configuration
 # ==============================================================================
 
 # List of enabled Sphinx extensions
-extensions = [
-  'quirrel',
+_required_extensions = [
   'myst_parser',
-  'quirrel_pygment_lexer',
-  'sphinx-design',
-  'breathe',
-  'daslang',
   'sphinx.ext.duration',
   'sphinx.ext.autodoc',
   'sphinx.ext.autosummary',
   'sphinx.ext.viewcode',
+]
+
+_optional_extensions = [
+  'quirrel',
+  'quirrel_pygment_lexer',
+  'sphinx_design',
+  'breathe',
+  'daslang',
   'sphinx_markdown_tables',
   'sphinx_tags',
   'hoverxref.extension',
@@ -37,6 +42,19 @@ extensions = [
   'sphinx_copybutton',
   'sphinxcontrib.video',
 ]
+
+def _extension_available(name):
+    try:
+        return importlib.util.find_spec(name) is not None
+    except (ImportError, ModuleNotFoundError, ValueError):
+        return False
+
+extensions = list(_required_extensions)
+for extension in _optional_extensions:
+    if _extension_available(extension):
+        extensions.append(extension)
+    else:
+        print(f"Optional Sphinx extension not installed; skipping: {extension}")
 
 # ==============================================================================
 # MyST parser configuration
@@ -116,8 +134,8 @@ exclude_patterns = []
 # Project information
 # ==============================================================================
 
-project = u'Dagor Documentation'
-copyright = 'Gaijin Entertainment %s' % time.strftime('%Y')
+project = u'Fleeb Engine'
+copyright = 'Gaijin Entertainment — BSD-3-Clause — %s' % time.strftime('%Y')
 author = u'Gaijin Entertainment'
 version = u'0.1.0'
 
@@ -171,8 +189,17 @@ html_theme_options = {
     'navigation_depth': -1,
 }
 
+# Repository links used by the Sphinx RTD theme.
+html_context = {
+    'display_github': True,
+    'github_user': 'flushwhy',
+    'github_repo': 'DagorEngine',
+    'github_version': 'main',
+    'conf_py_path': '/_docs/source/',
+}
+
 # HTML title (defaults to "<project> v<release> documentation")
-html_title = ''
+html_title = 'Fleeb Engine and Fleeb Studio Documentation'
 
 # Logo image shown at the top of the sidebar
 html_logo = '_static/_images/logo.png'
@@ -182,6 +209,7 @@ html_favicon = '_static/_images/favicon.ico'
 
 # Paths with custom static files (CSS, images, etc.)
 html_static_path = ['_static']
+html_extra_path = ['../NOTICE.md']
 
 # Additional CSS files to include
 html_css_files = [
@@ -195,7 +223,7 @@ html_last_updated_fmt = '%b %d, %Y'
 html_show_sphinx = False
 
 # Base name for HTML help builder output files
-htmlhelp_basename = 'dagor_doc'
+htmlhelp_basename = 'fleeb_engine_docs'
 
 # A shorter title for the navigation bar.  Default is the same as html_title.
 #html_short_title = None
@@ -258,7 +286,7 @@ if pdf_subdoc == 'maxscript_toolbox':
         'manual',                # Document type: 'manual' = book-style with chapters
     )]
 else:
-    latex_title = 'Dagor Documentation'     # Document title
+    latex_title = 'Fleeb Engine Documentation'     # Document title
     latex_documents = [(
         'index',                 # Root source file
         'dagor.tex',             # Output .tex filename
@@ -330,7 +358,7 @@ latex_elements = {
 # Format: (source start file, name, description, authors, manual section).
 # Used when building Unix man pages via `sphinx-build -b man`.
 man_pages = [
-    (master_doc, 'Dagor Docs', u'Dagor Documentation', [author], 1)
+    (master_doc, 'Fleeb Engine Docs', u'Fleeb Engine Documentation', [author], 1)
 ]
 
 # If true, show raw URL addresses after external links (not usually needed).
@@ -623,5 +651,4 @@ bdg_colors = {
 
 for role_name, css_class in bdg_colors.items():
     roles.register_local_role(role_name, make_bdg_role(css_class))
-
 
