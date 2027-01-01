@@ -1,0 +1,18 @@
+name: "Dagor Studio and repo-owned scripts"
+
+# Keep analysis focused on the code maintained by this repository.
+paths:
+  - prog/tools/dagorStudio/**
+  - build_all.py
+  - make_devtools.py
+  - make_devtools_linux.py
+  - make_devtools_macOS.py
+  - .github/**
+
+# Exclude third-party code even if the scope is expanded later.
+paths-ignore:
+  - "**/3rdPartyLibs/**"
+  - "**/3rdpartyLibs/**"
+  - "**/third_party/**"
+  - "**/third-party/**"
+  - "**/vendor/**"
