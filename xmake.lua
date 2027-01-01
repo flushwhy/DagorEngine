@@ -25,7 +25,7 @@ option("samples")   set_default(false) set_showmenu(true) set_description("Build
 option("clangcl")   set_default(false) set_showmenu(true) set_description("Use clang-cl instead of MSVC") option_end()
 option("plugin_enet") set_default(false) set_showmenu(true) set_description("Build the opt-in ENet networking plugin (vendored source only)") option_end()
 option("plugin_steamaudio") set_default(false) set_showmenu(true) set_description("Enable the miniaudio + Steam Audio plugin (reserved for Step 3)") option_end()
-option("plugin_rive") set_default(false) set_showmenu(true) set_description("Enable the Rive UI plugin (reserved for Step 4)") option_end()
+option("plugin_rive") set_default(false) set_showmenu(true) set_description("Build the opt-in Rive UI plugin with a headless RGBA overlay fallback") option_end()
 
 ---------------------------------------------------------------- globals ----
 add_rules("mode.debug", "mode.release")
@@ -287,6 +287,27 @@ target("dagor-studio")
         add_includedirs("prog/3rdPartyLibs/enet/include")
         add_files("prog/tools/dagorStudioPlugins/enet_plugin.cpp")
         add_deps("enet")
+    end
+    if get_config("plugin_rive") then
+        add_defines("FLEEB_PLUGIN_RIVE_ENABLED=1")
+        add_files("prog/tools/dagorStudioPlugins/rive_plugin.cpp")
+
+        -- Rive C++ is optional. No runtime is downloaded by the build.
+        local rive_include = os.getenv("RIVE_CPP_INCLUDE_DIR")
+        local vendored_rive_include = "prog/3rdPartyLibs/rive-cpp/include"
+        if not rive_include and os.isfile(path.join(vendored_rive_include, "rive/file.hpp")) then
+            rive_include = vendored_rive_include
+        end
+
+        if rive_include and os.isfile(path.join(rive_include, "rive/file.hpp")) then
+            add_defines("FLEEB_RIVE_CPP_AVAILABLE=1")
+            add_includedirs(rive_include)
+
+            local rive_library = os.getenv("RIVE_CPP_LIBRARY")
+            if rive_library and os.isfile(rive_library) then
+                add_ldflags(rive_library, {force = true})
+            end
+        end
     end
     add_files("prog/3rdPartyLibs/imgui/imgui.cpp", "prog/3rdPartyLibs/imgui/imgui_draw.cpp",
               "prog/3rdPartyLibs/imgui/imgui_widgets.cpp", "prog/3rdPartyLibs/imgui/imgui_tables.cpp")

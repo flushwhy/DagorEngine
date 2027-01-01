@@ -78,7 +78,7 @@ async function copyCommand(command: string) {
     </label>
     <label class="plugin-option">
       <input v-model="plugins.plugin_rive" type="checkbox">
-      <span><code>plugin_rive</code><small>Off by default. Enable only when needed.</small></span>
+      <span><code>plugin_rive</code><small>Headless RGBA overlay; rive-cpp is optional.</small></span>
     </label>
 
     <div v-for="item in commands" :key="item.title" class="command-block">
