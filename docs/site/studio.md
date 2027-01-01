@@ -119,3 +119,14 @@ Select an object and choose **Move**, **Rotate**, or **Scale** in the viewport
 tool strip. Drag the red X, green Y, or blue Z handle to edit that axis. Move
 respects Grid snap; Scale keeps every axis above its minimum size. Each drag is
 one Undo step and marks the scene as unsaved.
+
+
+## Viewport shading
+
+The viewport includes **MatCap** shading for quick blockout and shape reading,
+alongside the light-tested **Lit**, **Unlit**, and **Wireframe** modes. MatCap
+uses four built-in procedural presets: Studio Clay, Cool Slate, Warm Terracotta,
+and Aged Brass. They are generated locally from view-space surface normals;
+no external assets or downloads are needed. Lit and MatCap views also use soft
+contact shadows on the ground plane, warm-sky / cool-ground hemisphere fill,
+and a subtle Fresnel rim to help objects sit clearly in the scene.

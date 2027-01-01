@@ -9,7 +9,8 @@
 enum class Workspace { Scene, Landscape, Animation };
 enum class TransformMode { Select, Translate, Rotate, Scale };
 enum class CameraPreset { Perspective, Isometric, Top, Front, Side };
-enum class ShadingMode { Lit, Unlit, Wireframe };
+enum class ShadingMode { Lit, Unlit, Wireframe, MatCap };
+enum class MatCapPreset { StudioClay, CoolSlate, WarmTerracotta, AgedBrass };
 enum class BrushKind { Raise, Lower, Smooth, Flatten, PaintLayer };
 
 struct EditorCamera {
@@ -38,7 +39,8 @@ struct EditorApp {
   float rightPanelWidth = 300.0f;
   float drawerPanelHeight = 190.0f;
   bool perspectiveView = true;
-  ShadingMode shading = ShadingMode::Lit;
+  ShadingMode shading = ShadingMode::MatCap;
+  MatCapPreset matcapPreset = MatCapPreset::StudioClay;
   bool sceneDirty = false;
   char outlinerFilter[128] = "";
   bool contextInspectorOpen = false;

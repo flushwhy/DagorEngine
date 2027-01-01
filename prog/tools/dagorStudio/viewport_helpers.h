@@ -27,6 +27,55 @@ inline ImGuiWindowFlags main_panel_window_flags(bool unlocked)
          ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoBringToFrontOnFocus;
 }
 inline bool gizmo_drag_blocks_camera(bool active) { return active; }
+
+inline constexpr int shading_mode_count() { return 4; }
+inline ShadingMode next_shading_mode(ShadingMode mode)
+{
+  return static_cast<ShadingMode>((static_cast<int>(mode) + 1) % shading_mode_count());
+}
+inline constexpr int matcap_preset_count() { return 4; }
+inline std::array<float, 3> matcap_rgb(MatCapPreset preset,
+                                      std::array<float, 3> normal)
+{
+  auto norm = [](std::array<float, 3> v) {
+    float length = std::sqrt(v[0]*v[0] + v[1]*v[1] + v[2]*v[2]);
+    if (length < 0.00001f) return std::array<float, 3>{0.0f, 0.0f, 1.0f};
+    return std::array<float, 3>{v[0]/length, v[1]/length, v[2]/length};
+  };
+  normal = norm(normal);
+  std::array<float, 3> base{};
+  switch (preset) {
+    case MatCapPreset::CoolSlate: base = {0.31f, 0.39f, 0.48f}; break;
+    case MatCapPreset::WarmTerracotta: base = {0.62f, 0.31f, 0.22f}; break;
+    case MatCapPreset::AgedBrass: base = {0.48f, 0.38f, 0.19f}; break;
+    default: base = {0.53f, 0.51f, 0.47f}; break;
+  }
+  const std::array<float, 3> key = norm({-0.38f, 0.58f, 0.72f});
+  float diffuse = std::max(0.0f, normal[0]*key[0] + normal[1]*key[1] + normal[2]*key[2]);
+  float highlight = std::exp(-((normal[0]+0.22f)*(normal[0]+0.22f)*8.0f +
+                               (normal[1]-0.48f)*(normal[1]-0.48f)*10.0f +
+                               (normal[2]-0.86f)*(normal[2]-0.86f)*5.0f));
+  float rim = std::pow(std::clamp(1.0f - std::fabs(normal[2]), 0.0f, 1.0f), 2.4f);
+  float back = std::clamp(-normal[2], 0.0f, 1.0f);
+  float metal = preset == MatCapPreset::AgedBrass ? 1.0f : 0.0f;
+  std::array<float, 3> result{};
+  for (int i = 0; i < 3; ++i) {
+    float hemisphere = 0.70f + 0.25f * diffuse + 0.07f * normal[1] - 0.10f * back;
+    float specular = highlight * (metal ? 0.46f : 0.34f);
+    float rimTint = rim * (i == 2 ? 0.19f : 0.13f);
+    result[i] = std::clamp(base[i] * hemisphere + specular + rimTint, 0.0f, 1.0f);
+  }
+  return result;
+}
+inline float contact_shadow_alpha(float height)
+{
+  return 42.0f * std::exp(-std::max(0.0f, height) * 0.72f);
+}
+inline float contact_shadow_footprint(float scale)
+{
+  return std::clamp(std::fabs(scale) * 0.75f, 0.2f, 2.0f);
+}
+
 inline int gizmo_hit_axis(const std::array<float, 3> &distances, float threshold)
 {
   int axis = -1;

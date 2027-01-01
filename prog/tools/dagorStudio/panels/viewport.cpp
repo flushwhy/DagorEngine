@@ -40,6 +40,18 @@ V normalized(V a) {
 ImU32 lit_color(ImU32 base, V normal, float occlusion, const EditorApp &app, V position, const std::vector<Node> &lights)
 {
   if (app.shading == ShadingMode::Unlit) return base;
+  if (app.shading == ShadingMode::MatCap) {
+    float yaw = app.cam.topDown ? 0.0f : app.cam.yaw;
+    float pitch = app.cam.topDown ? pi * 0.5f : app.cam.pitch;
+    float horizontal = normal[0] * std::cos(yaw) - normal[2] * std::sin(yaw);
+    float depth = normal[0] * std::sin(yaw) + normal[2] * std::cos(yaw);
+    V viewNormal = {horizontal,
+                    std::cos(pitch) * normal[1] - std::sin(pitch) * depth,
+                    std::sin(pitch) * normal[1] + std::cos(pitch) * depth};
+    auto rgb = matcap_rgb(app.matcapPreset, viewNormal);
+    return IM_COL32((int)(rgb[0] * 255.0f), (int)(rgb[1] * 255.0f),
+                    (int)(rgb[2] * 255.0f), (base >> 24) & 255);
+  }
   const Environment &env = app.doc.environment;
   normal = normalized(normal);
   float elevation = env.sunElevation * pi / 180.0f;
@@ -94,6 +106,10 @@ ImU32 lit_color(ImU32 base, V normal, float occlusion, const EditorApp &app, V p
                       app.cam.target[2] + std::cos(yaw) * std::cos(pitch) * app.cam.dist};
   V fromCamera = subtract(position, cameraPosition);
   float cameraDistance = std::sqrt(dot(fromCamera, fromCamera));
+  V viewDirection = normalized(subtract(cameraPosition, position));
+  float fresnel = std::pow(1.0f - std::clamp(dot(normal, viewDirection), 0.0f, 1.0f), 3.0f);
+  for (int i = 0; i < 3; ++i)
+    light[i] += fresnel * (i == 2 ? 0.22f : (i == 1 ? 0.16f : 0.12f));
   float exposure = env.exposure;
   float output[3];
   for (int i = 0; i < 3; ++i) {
@@ -619,8 +635,9 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
       if (!base.visible || !casts_shadow(base) || proxy(base).empty()) continue;
       Node n=app.preview_node(base);
       float h=std::max(0.0f,n.pos[1]);
-      float rx=std::min(2.0f,std::max(0.2f,std::fabs(n.scale[0])*0.75f));
-      float rz=std::min(2.0f,std::max(0.2f,std::fabs(n.scale[2])*0.75f));
+      float shadowAlpha = contact_shadow_alpha(h);
+      float rx=contact_shadow_footprint(n.scale[0]);
+      float rz=contact_shadow_footprint(n.scale[2]);
       ImVec2 center=project({n.pos[0]+h*0.20f,0.012f,n.pos[2]-h*0.15f});
       for (int k=0;k<24;++k) {
         auto edge=[&](float a) {
@@ -629,7 +646,7 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
           return project({n.pos[0]+h*0.20f+x*c+z*s,0.012f,n.pos[2]-h*0.15f-x*s+z*c});
         };
         dl->PrimReserve(3,3);
-        dl->PrimVtx(center,uv,IM_COL32(8,13,17,42));
+        dl->PrimVtx(center,uv,IM_COL32(8,13,17,(int)shadowAlpha));
         dl->PrimVtx(edge(2*pi*k/24),uv,IM_COL32(8,13,17,0));
         dl->PrimVtx(edge(2*pi*(k+1)/24),uv,IM_COL32(8,13,17,0));
       }
@@ -655,6 +672,47 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
   for (size_t i=firstObject;i<faces.size();++i) drawFace(faces[i]);
   dl->Flags = savedFlags;
   if (!landscape) {
+    for (const Node &base : app.doc.nodes) {
+      if (!base.visible || (base.type != "Box" && base.type != "Mesh" && base.type != "Marker")) continue;
+      Node pose = app.preview_node(base);
+      const float half = pose.type == "Marker" ? 0.12f : 0.7f;
+      V corners[8];
+      for (int index = 0; index < 8; ++index) {
+        V local = {index & 1 ? half : -half, index & 2 ? half : -half,
+                   index & 4 ? half : -half};
+        corners[index] = transform(local, pose);
+      }
+      const int faceIndices[6][4] = {
+          {0, 1, 3, 2}, {4, 6, 7, 5}, {0, 4, 5, 1},
+          {2, 3, 7, 6}, {0, 2, 6, 4}, {1, 5, 7, 3}};
+      const V towardCamera = app.cam.topDown
+          ? V{0, 1, 0} : V{view.sy * view.cp, view.sp, view.cy * view.cp};
+      bool visible[box_outer_edge_count()] = {};
+      for (const auto &face : faceIndices) {
+        V normal = cross(subtract(corners[face[1]], corners[face[0]]),
+                         subtract(corners[face[2]], corners[face[0]]));
+        V center = {(corners[face[0]][0] + corners[face[1]][0] + corners[face[2]][0] + corners[face[3]][0]) * 0.25f - pose.pos[0],
+                    (corners[face[0]][1] + corners[face[1]][1] + corners[face[2]][1] + corners[face[3]][1]) * 0.25f - pose.pos[1],
+                    (corners[face[0]][2] + corners[face[1]][2] + corners[face[2]][2] + corners[face[3]][2]) * 0.25f - pose.pos[2]};
+        if (dot(normal, center) < 0.0f)
+          for (float &component : normal) component = -component;
+        if (dot(normal, towardCamera) <= 0.00001f) continue;
+        for (int side = 0; side < 4; ++side) {
+          int a = face[side], b = face[(side + 1) % 4];
+          for (int edge = 0; edge < box_outer_edge_count(); ++edge) {
+            const auto &pair = box_outer_edge_indices[edge];
+            if ((pair[0] == a && pair[1] == b) ||
+                (pair[0] == b && pair[1] == a)) visible[edge] = true;
+          }
+        }
+      }
+      for (int edge = 0; edge < box_outer_edge_count(); ++edge) {
+        if (!visible[edge]) continue;
+        const auto &pair = box_outer_edge_indices[edge];
+        dl->AddLine(project(corners[pair[0]]), project(corners[pair[1]]),
+                    IM_COL32(7, 12, 18, 34), 1.0f);
+      }
+    }
     if (const Node *selectedNode = app.doc.find(app.selected)) {
       Node selectedPose = app.preview_node(*selectedNode);
       const ImU32 outline = IM_COL32(255, 202, 112, 245);
@@ -1058,7 +1116,7 @@ void draw_viewport_toolbar(EditorApp &app)
   ImGui::SameLine();
   ImGui::TextDisabled("Shading");
   ImGui::SameLine();
-  const char *shadingNames[] = {"Lit", "Unlit", "Wireframe"};
+  const char *shadingNames[] = {"Lit", "Unlit", "Wireframe", "MatCap"};
   int shadingIndex = (int)app.shading;
   ImGui::SetNextItemWidth(92.0f);
   if (ImGui::BeginCombo("##shading_mode", shadingNames[shadingIndex])) {
@@ -1067,6 +1125,18 @@ void draw_viewport_toolbar(EditorApp &app)
         app.shading = (ShadingMode)index;
     }
     ImGui::EndCombo();
+  }
+  if (app.shading == ShadingMode::MatCap) {
+    ImGui::SameLine();
+    const char *presetNames[] = {"Studio Clay", "Cool Slate", "Warm Terracotta", "Aged Brass"};
+    int preset = (int)app.matcapPreset;
+    ImGui::SetNextItemWidth(138.0f);
+    if (ImGui::BeginCombo("##matcap_preset", presetNames[preset])) {
+      for (int index = 0; index < IM_ARRAYSIZE(presetNames); ++index)
+        if (ImGui::Selectable(presetNames[index], preset == index))
+          app.matcapPreset = (MatCapPreset)index;
+      ImGui::EndCombo();
+    }
   }
   ImGui::PopStyleVar(3);
   ImGui::End();

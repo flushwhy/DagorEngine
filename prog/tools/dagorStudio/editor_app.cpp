@@ -819,6 +819,21 @@ int editor_self_test()
   fs::remove(tmp.string() + ".height.json");
 
   check(box_outer_edge_count() == 12);
+  check(shading_mode_count() == 4 && next_shading_mode(ShadingMode::Wireframe) == ShadingMode::MatCap &&
+        next_shading_mode(ShadingMode::MatCap) == ShadingMode::Lit);
+  check(static_cast<int>(MatCapPreset::StudioClay) == 0 && matcap_preset_count() == 4);
+  for (int preset = 0; preset < matcap_preset_count(); ++preset) {
+    const std::array<std::array<float, 3>, 3> normals{{
+        {{0,0,1}}, {{1,0,0.001f}}, {{0,0,-1}}}};
+    for (const auto &normal : normals) {
+      auto color = matcap_rgb((MatCapPreset)preset, normal);
+      check(color[0] >= 0.0f && color[0] <= 1.0f && color[1] >= 0.0f &&
+            color[1] <= 1.0f && color[2] >= 0.0f && color[2] <= 1.0f);
+    }
+  }
+  check(contact_shadow_alpha(0.0f) > contact_shadow_alpha(2.0f) &&
+        contact_shadow_alpha(20.0f) < 0.01f);
+  check(contact_shadow_footprint(2.0f) > contact_shadow_footprint(0.5f));
   // Simulate the ImGui item state from a live frame. WantCaptureMouse is
   // deliberately not a blocker for a hovered viewport canvas.
   CameraInputState input;
