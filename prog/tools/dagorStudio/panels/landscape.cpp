@@ -1,4 +1,5 @@
 #include "editor_app.h"
+#include "ui_theme.h"
 #include <algorithm>
 
 void draw_landscape_panel(EditorApp &app)
@@ -15,7 +16,9 @@ void draw_landscape_panel(EditorApp &app)
     ImGui::TextUnformatted(label);
     ImGui::SameLine();
     ImGui::SetNextItemWidth(72);
-    ImGui::SliderFloat(id,value,lo,hi,format);
+    ImGui::PushFont(StudioTheme::mono_font(), 0.0f);
+    ImGui::SliderFloat(id, value, lo, hi, format);
+    ImGui::PopFont();
   };
   slider("Radius","##radius",&app.brushRadius,1,16,"%.1f");
   slider("Strength","##strength",&app.brushStrength,0.05f,1,"%.2f");

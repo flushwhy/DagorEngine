@@ -1,5 +1,6 @@
 #include "editor_app.h"
 #include "plugin_registry.h"
+#include "ui_theme.h"
 #include "viewport_helpers.h"
 
 #if defined(FLEEB_PLUGIN_ENET_ENABLED)
@@ -252,27 +253,6 @@ void EditorApp::launch_game()
 }
 
 //------------------------------------------------------------ imgui glue ----
-static void setup_style()
-{
-  ImGui::StyleColorsDark();
-  ImGuiStyle &s = ImGui::GetStyle();
-  s.WindowRounding = 4.0f;
-  s.FrameRounding = 3.0f;
-  s.GrabRounding = 3.0f;
-  s.ItemSpacing = ImVec2(7, 5);
-  s.WindowPadding = ImVec2(9, 8);
-  s.Colors[ImGuiCol_WindowBg] = ImVec4(0.070f, 0.078f, 0.086f, 1.0f);
-  s.Colors[ImGuiCol_ChildBg] = ImVec4(0.055f, 0.062f, 0.070f, 1.0f);
-  s.Colors[ImGuiCol_FrameBg] = ImVec4(0.115f, 0.125f, 0.135f, 1.0f);
-  s.Colors[ImGuiCol_Header] = ImVec4(0.170f, 0.230f, 0.270f, 1.0f);
-  s.Colors[ImGuiCol_HeaderHovered] = ImVec4(0.230f, 0.310f, 0.360f, 1.0f);
-  s.Colors[ImGuiCol_Button] = ImVec4(0.160f, 0.180f, 0.200f, 1.0f);
-  s.Colors[ImGuiCol_ButtonHovered] = ImVec4(0.240f, 0.290f, 0.330f, 1.0f);
-  s.Colors[ImGuiCol_Tab] = ImVec4(0.100f, 0.110f, 0.120f, 1.0f);
-  s.Colors[ImGuiCol_TabSelected] = ImVec4(0.220f, 0.330f, 0.400f, 1.0f);
-  s.Colors[ImGuiCol_DockingEmptyBg] = ImVec4(0.045f, 0.050f, 0.055f, 1.0f);
-}
-
 static void update_textures(ImDrawData *dd)
 {
   if (!dd || !dd->Textures) return;
@@ -480,29 +460,16 @@ int run_editor(EditorApp &app, int argc, char **argv)
   SetTargetFPS(60);
 
   ImGui::CreateContext();
-  setup_style();
   ImGuiIO &io = ImGui::GetIO();
   io.ConfigFlags |= ImGuiConfigFlags_DockingEnable | ImGuiConfigFlags_NavEnableKeyboard;
   io.ConfigDockingWithShift = false;
   io.BackendPlatformName = "raylib";
   io.BackendRendererName = "rlgl";
   io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures | ImGuiBackendFlags_RendererHasVtxOffset;
-  const char *fontPaths[] = {"tools/dagor_cdk/commonData/fonts/dejaVuSans.ttf",
-                             "prog/tools/commonData_base/fonts/dejaVuSans.ttf"};
-  ImFontConfig fontConfig;
-  fontConfig.OversampleH = 3;
-  fontConfig.OversampleV = 2;
-  bool loadedFont = false;
-  for (const char *path : fontPaths) {
-    std::error_code ec;
-    if (std::filesystem::is_regular_file(path, ec)) {
-      loadedFont = io.Fonts->AddFontFromFileTTF(path, 15.0f, &fontConfig) != nullptr;
-      if (loadedFont) break;
-    }
-  }
-  if (!loadedFont) io.Fonts->AddFontDefault();
+  StudioTheme::load_fonts(io);
   Vector2 dpi = GetWindowScaleDPI();
-  ImGui::GetStyle().FontScaleDpi = std::max(1.0f, std::max(dpi.x, dpi.y));
+  float dpiScale = std::max(1.0f, std::max(dpi.x, dpi.y));
+  StudioTheme::apply_style(dpiScale);
   app.log("Fleeb Studio ready - default project: %s", app.projectDir.c_str());
 
   int smokeFrame = 0;
@@ -594,10 +561,12 @@ int run_editor(EditorApp &app, int argc, char **argv)
       app.assetDrawerOpen = false;
     }
     ImGui::SameLine();
+    ImGui::PushFont(StudioTheme::mono_font(), 0.0f);
     ImGui::TextDisabled("%.90s", app.latestLog.empty() ? "Ready" : app.latestLog.c_str());
+    ImGui::PopFont();
     ImGui::SameLine(ImGui::GetWindowWidth() - 112.0f);
-    ImGui::TextColored(app.sceneDirty ? ImVec4(0.95f, 0.72f, 0.32f, 1.0f)
-                                      : ImVec4(0.48f, 0.78f, 0.58f, 1.0f),
+    ImGui::TextColored(app.sceneDirty ? ImVec4(0.88f, 0.69f, 0.38f, 1.0f)
+                                      : ImVec4(0.48f, 0.73f, 0.66f, 1.0f),
                        app.sceneDirty ? "● Unsaved" : "✓ Saved");
     ImGui::End();
 
@@ -826,6 +795,9 @@ int editor_self_test()
 #if defined(FLEEB_PLUGIN_RIVE_ENABLED)
   fleeb_rive_plugin_self_test(checks, failed);
 #endif
+
+  check(StudioTheme::tokens_valid());
+  check(StudioTheme::tokens().panelBg.x > StudioTheme::tokens().windowBg.x);
 
   EditorApp app;
   check(app.projectDir == "templates/minimal_workspace" &&

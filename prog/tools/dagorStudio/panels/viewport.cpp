@@ -1,5 +1,6 @@
 #include "editor_app.h"
 #include "material_palette.h"
+#include "ui_theme.h"
 #include "viewport_helpers.h"
 #include <algorithm>
 #include <array>
@@ -890,9 +891,9 @@ void draw_viewport_toolbar(EditorApp &app)
   for (int index = 0; index < 4; ++index) {
     bool active = app.transform == modes[index];
     if (active) {
-      ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.16f, 0.39f, 0.34f, 1.0f));
-      ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.20f, 0.47f, 0.40f, 1.0f));
-      ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.13f, 0.34f, 0.30f, 1.0f));
+      ImGui::PushStyleColor(ImGuiCol_Button, StudioTheme::tokens().accentSoft);
+      ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.245f, 0.420f, 0.505f, 1.0f));
+      ImGui::PushStyleColor(ImGuiCol_ButtonActive, StudioTheme::tokens().accent);
     }
     if (ImGui::SmallButton(labels[index])) app.transform = modes[index];
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tooltips[index]);
@@ -921,7 +922,9 @@ void draw_viewport_toolbar(EditorApp &app)
   ImGui::TextDisabled("Fly");
   ImGui::SameLine();
   ImGui::SetNextItemWidth(76.0f);
+  ImGui::PushFont(StudioTheme::mono_font(), 0.0f);
   ImGui::DragFloat("##fly_speed", &app.cam.flySpeed, 0.25f, 0.5f, 80.0f, "%.1f");
+  ImGui::PopFont();
   if (ImGui::IsItemHovered()) ImGui::SetTooltip("Fly speed");
   app.cam.flySpeed = std::clamp(app.cam.flySpeed, 0.5f, 80.0f);
   ImGui::SameLine();

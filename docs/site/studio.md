@@ -41,6 +41,19 @@ workflow. It is not intended to replace Blender's modeling and content tools.
 - Avoid dense layouts.
 - Follow the [Fleeb Studio style guide](https://github.com/flushwhy/DagorEngine/blob/main/prog/tools/dagorStudio/STYLE_GUIDE.md).
 
+## UI theme and Outliner
+
+The editor UI uses a shared theme module in `prog/tools/dagorStudio/ui_theme.h`
+and `ui_theme.cpp`. Named design tokens keep the dark slate surfaces, fine
+borders, steel-blue focus accent, rounded controls, and spacing consistent
+across menus, toolbars, panels, popovers, and the status bar. The module loads
+system sans and monospace fonts when available, then falls back to bundled
+fonts or ImGui's default font. UI sizing follows the macOS display scale.
+
+The Outliner uses full-width scene rows with a soft hover state, a tinted
+selection bar, hierarchy guides, compact type markers, and visibility toggles.
+Its search field and object-count footer share the same visual language.
+
 ## Viewport camera controls
 
 Use these controls while the pointer is over the viewport:

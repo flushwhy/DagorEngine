@@ -1,4 +1,5 @@
 #include "editor_app.h"
+#include "ui_theme.h"
 
 #include <algorithm>
 #include <vector>
@@ -60,8 +61,10 @@ void draw_animation_panel(EditorApp &app)
   float duration = std::max(0.01f, app.doc.duration);
   ImGui::SameLine();
   ImGui::SetNextItemWidth(-1.0f);
+  ImGui::PushFont(StudioTheme::mono_font(), 0.0f);
   if (ImGui::SliderFloat("##motion_time", &app.animTime, 0.0f, duration, "%.2f s"))
     app.animPlaying = false;
+  ImGui::PopFont();
   draw_viewport_canvas(app, false);
   draw_viewport_context_inspector(app);
   ImGui::End();
