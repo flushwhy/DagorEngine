@@ -61,10 +61,10 @@ status. Viewport tools sit in one compact floating overlay strip inside the
 scene view. The Outliner has no repeated title row, and the floating Inspector
 remains contextual rather than permanently docked.
 
-Workspace panels can be dragged by their title tabs, docked beside one another,
-and resized with the splitters or window edges. The layout is saved by ImGui
-and restored when Studio starts again. Pin the contextual Inspector to make it
-a freely movable and resizable panel.
+Workspace panels are independent floating windows. Drag any panel by its title
+bar and resize it from any edge or corner. Panel positions and sizes are saved
+and restored when Studio starts again. Pin the contextual Inspector to move and
+resize it as a separate window.
 
 The floating transform popover uses red, green, and blue numeric fields for
 X, Y, and Z across Position, Rotation, and Scale. A small RGB orientation

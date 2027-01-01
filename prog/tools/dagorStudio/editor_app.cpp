@@ -514,54 +514,50 @@ int run_editor(EditorApp &app, int argc, char **argv)
     ImVec2 area = mainViewport->WorkPos;
     ImVec2 areaSize = mainViewport->WorkSize;
     const float statusHeight = 30.0f;
-    const ImVec2 dockspaceSize(areaSize.x, std::max(240.0f, areaSize.y - statusHeight - 8.0f));
+    const float gap = 8.0f;
+    const float workHeight = areaSize.y - statusHeight - gap * 3.0f;
+    const float rightWidth = std::clamp(areaSize.x * 0.23f, 250.0f, 360.0f);
+    const float centerWidth = areaSize.x - rightWidth - gap * 3.0f;
+    const bool drawerVisible = app.assetDrawerOpen || app.outputDrawerOpen;
+    const float drawerHeight = drawerVisible ? std::max(150.0f, workHeight * 0.23f) : 0.0f;
+    const float mainHeight = workHeight - drawerHeight - (drawerVisible ? gap : 0.0f);
 
-    ImGui::SetNextWindowPos(area, ImGuiCond_Always);
-    ImGui::SetNextWindowSize(dockspaceSize, ImGuiCond_Always);
-    ImGui::SetNextWindowViewport(mainViewport->ID);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::Begin("Studio Dockspace", nullptr, ImGuiWindowFlags_NoTitleBar |
-        ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
-        ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus |
-        ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoBackground);
-    ImGui::PopStyleVar(3);
-    const ImGuiID dockspaceId = ImGui::GetID("StudioDockSpace");
-
-    if (!app.layoutInitialized && ImGui::DockBuilderGetNode(dockspaceId) == nullptr) {
-      ImGui::DockBuilderAddNode(dockspaceId, ImGuiDockNodeFlags_DockSpace);
-      ImGui::DockBuilderSetNodePos(dockspaceId, area);
-      ImGui::DockBuilderSetNodeSize(dockspaceId, dockspaceSize);
-
-      ImGuiID rightNode = 0;
-      ImGuiID centerNode = 0;
-      ImGui::DockBuilderSplitNode(dockspaceId, ImGuiDir_Right, 0.23f,
-          &rightNode, &centerNode);
-      ImGuiID drawerNode = 0;
-      ImGuiID mainNode = 0;
-      ImGui::DockBuilderSplitNode(centerNode, ImGuiDir_Down, 0.22f,
-          &drawerNode, &mainNode);
-      ImGui::DockBuilderDockWindow("Viewport", mainNode);
-      ImGui::DockBuilderDockWindow("Landscape", mainNode);
-      ImGui::DockBuilderDockWindow("Motion", mainNode);
-      ImGui::DockBuilderDockWindow("Outliner", rightNode);
-      ImGui::DockBuilderDockWindow("Asset Drawer", drawerNode);
-      ImGui::DockBuilderDockWindow("Output Log", drawerNode);
-      ImGui::DockBuilderFinish(dockspaceId);
+    // Each workspace panel is a normal ImGui window. First-use geometry gives
+    // a tidy starting layout; ImGui saves later moves and resizes in imgui.ini.
+    if (app.workspace == Workspace::Scene) {
+      ImGui::SetNextWindowPos({area.x + gap, area.y + gap}, ImGuiCond_FirstUseEver);
+      ImGui::SetNextWindowSize({centerWidth, mainHeight}, ImGuiCond_FirstUseEver);
+      draw_viewport_panel(app);
+    } else if (app.workspace == Workspace::Landscape) {
+      ImGui::SetNextWindowPos({area.x + gap, area.y + gap}, ImGuiCond_FirstUseEver);
+      ImGui::SetNextWindowSize({centerWidth, mainHeight}, ImGuiCond_FirstUseEver);
+      draw_landscape_panel(app);
+    } else {
+      ImGui::SetNextWindowPos({area.x + gap, area.y + gap}, ImGuiCond_FirstUseEver);
+      ImGui::SetNextWindowSize({centerWidth, mainHeight}, ImGuiCond_FirstUseEver);
+      draw_animation_panel(app);
     }
-    app.layoutInitialized = true;
-    ImGui::DockSpace(dockspaceId, ImVec2(0.0f, 0.0f), ImGuiDockNodeFlags_None);
-    ImGui::End();
 
-    if (app.workspace == Workspace::Scene) draw_viewport_panel(app);
-    else if (app.workspace == Workspace::Landscape) draw_landscape_panel(app);
-    else draw_animation_panel(app);
+    ImGui::SetNextWindowPos({area.x + areaSize.x - rightWidth - gap, area.y + gap}, ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize({rightWidth, mainHeight}, ImGuiCond_FirstUseEver);
     draw_scene_tree_panel(app);
 
-    if (app.showInspectorFallback) draw_inspector_panel(app);
-    if (app.assetDrawerOpen) draw_filesystem_panel(app);
-    if (app.outputDrawerOpen) draw_console_panel(app);
+    if (app.showInspectorFallback) {
+      ImGui::SetNextWindowPos({area.x + centerWidth * 0.45f, area.y + mainHeight * 0.12f}, ImGuiCond_FirstUseEver);
+      ImGui::SetNextWindowSize({350.0f, std::min(520.0f, mainHeight - 20.0f)}, ImGuiCond_FirstUseEver);
+      draw_inspector_panel(app);
+    }
+
+    if (app.assetDrawerOpen) {
+      ImGui::SetNextWindowPos({area.x + gap, area.y + mainHeight + gap * 2.0f}, ImGuiCond_FirstUseEver);
+      ImGui::SetNextWindowSize({centerWidth, drawerHeight}, ImGuiCond_FirstUseEver);
+      draw_filesystem_panel(app);
+    }
+    if (app.outputDrawerOpen) {
+      ImGui::SetNextWindowPos({area.x + gap, area.y + mainHeight + gap * 2.0f}, ImGuiCond_FirstUseEver);
+      ImGui::SetNextWindowSize({centerWidth, drawerHeight}, ImGuiCond_FirstUseEver);
+      draw_console_panel(app);
+    }
 
     ImGui::SetNextWindowPos({area.x + 8.0f, area.y + areaSize.y - statusHeight - 8.0f});
     ImGui::SetNextWindowSize({areaSize.x - 16.0f, statusHeight});
