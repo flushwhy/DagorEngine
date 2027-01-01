@@ -43,9 +43,9 @@ void draw_top_bar(EditorApp &app)
   }
 
   if (ImGui::BeginMenu("Help")) {
-    ImGui::TextDisabled("Dagor Studio");
-    ImGui::TextDisabled("RMB look  WASD move  Q/E vertical");
-    ImGui::TextDisabled("MMB orbit  Shift+MMB pan  F frame");
+    ImGui::TextDisabled("Fleeb Studio");
+    ImGui::TextDisabled("RMB drag: look   RMB + WASD/QE: fly");
+    ImGui::TextDisabled("MMB drag: orbit   Shift+MMB: pan   Wheel: zoom");
     ImGui::EndMenu();
   }
 
@@ -57,12 +57,15 @@ void draw_main_toolbar(EditorApp &app)
   ImGui::Begin("Main Toolbar", nullptr, ImGuiWindowFlags_NoDecoration |
       ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings |
       ImGuiWindowFlags_NoDocking);
+  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(9.0f, 5.0f));
+  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 4.0f));
   if (ImGui::Button("Save")) app.save_scene(app.scenePath);
   ImGui::SameLine();
   ImGui::TextDisabled("Mode");
   ImGui::SameLine();
   const char *workspaceName = app.workspace == Workspace::Scene ? "Scene" :
       app.workspace == Workspace::Landscape ? "Landscape" : "Motion";
+  ImGui::SetNextItemWidth(132.0f);
   if (ImGui::BeginCombo("##workspace_mode", workspaceName, ImGuiComboFlags_HeightLargest)) {
     if (ImGui::Selectable("Scene", app.workspace == Workspace::Scene))
       app.workspace = Workspace::Scene;
@@ -98,7 +101,7 @@ void draw_main_toolbar(EditorApp &app)
   }
   ImGui::SameLine();
   if (ImGui::Button("Play")) app.launch_game();
-  ImGui::SameLine();
-  ImGui::TextDisabled("Ctrl+S  Ctrl+Z  Ctrl+Y");
+  if (ImGui::IsItemHovered()) ImGui::SetTooltip("Run the current scene (F5)");
+  ImGui::PopStyleVar(2);
   ImGui::End();
 }

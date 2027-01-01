@@ -75,3 +75,33 @@ inline std::array<float, 3> camera_fly_delta(float yaw, float pitch, float speed
           (forwardY * forward + vertical) * distance,
           (forwardZ * forward + rightZ * right) * distance};
 }
+
+inline constexpr std::array<std::array<int, 2>, 12> box_outer_edge_indices{{
+    {{0, 1}}, {{2, 3}}, {{4, 5}}, {{6, 7}},
+    {{0, 2}}, {{1, 3}}, {{4, 6}}, {{5, 7}},
+    {{0, 4}}, {{1, 5}}, {{2, 6}}, {{3, 7}},
+}};
+
+inline constexpr int box_outer_edge_count()
+{
+  return static_cast<int>(box_outer_edge_indices.size());
+}
+
+inline bool camera_input_allowed(bool canvasHovered, bool viewportWindowHovered)
+{
+  return canvasHovered && viewportWindowHovered;
+}
+
+inline std::array<float, 2> camera_orbit_delta(float yaw, float pitch,
+                                               float dragX, float dragY)
+{
+  constexpr float pitchMin = 0.08f;
+  constexpr float pitchMax = 1.48f;
+  return {yaw - dragX * 0.008f,
+          std::clamp(pitch + dragY * 0.006f, pitchMin, pitchMax)};
+}
+
+inline float camera_zoom_distance(float distance, float wheelDelta)
+{
+  return std::clamp(distance * std::exp(-wheelDelta * 0.12f), 0.75f, 500.0f);
+}

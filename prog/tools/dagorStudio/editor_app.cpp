@@ -450,7 +450,8 @@ static void handle_shortcuts(EditorApp &app)
   }
 
   if (ImGui::IsKeyPressed(ImGuiKey_F5)) app.launch_game();
-  if (!ImGui::IsMouseDown(ImGuiMouseButton_Right)) {
+  if (!ImGui::GetIO().WantTextInput && !ImGui::GetIO().WantCaptureKeyboard &&
+      !ImGui::IsMouseDown(ImGuiMouseButton_Right)) {
     if (ImGui::IsKeyPressed(ImGuiKey_T) && !ImGui::GetIO().KeyMods)
       app.transform = TransformMode::Translate;
     if (ImGui::IsKeyPressed(ImGuiKey_R) && !ImGui::GetIO().KeyMods)
@@ -783,6 +784,16 @@ int editor_self_test()
   fs::remove(legacy);
   fs::remove(tmp);
   fs::remove(tmp.string() + ".height.json");
+
+  check(box_outer_edge_count() == 12);
+  check(camera_input_allowed(true, true));
+  check(!camera_input_allowed(true, false));
+  check(!camera_input_allowed(false, true));
+  auto orbit = camera_orbit_delta(0.5f, 0.5f, 10.0f, 10.0f);
+  check(std::fabs(orbit[0] - 0.42f) < 0.001f &&
+        std::fabs(orbit[1] - 0.56f) < 0.001f);
+  check(camera_zoom_distance(24.0f, 1.0f) < 24.0f);
+  check(camera_zoom_distance(24.0f, -1.0f) > 24.0f);
 
   float perspectiveScale = camera_perspective_scale(600.0f, 53.0f, 24.0f, 0.0f);
   float closeScale = camera_perspective_scale(600.0f, 53.0f, 24.0f, 12.0f);

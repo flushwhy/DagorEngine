@@ -140,6 +140,17 @@ void backdrop(ImDrawList *drawList, ImVec2 position, ImVec2 size, const Environm
       color(middle), color(middle), color(bottom), color(bottom));
 }
 
+ImU32 shade_primitive_face(ImU32 base, V normal)
+{
+  const V keyLight = normalized({-0.45f, 0.82f, 0.35f});
+  float diffuse = std::max(0.0f, dot(normalized(normal), keyLight));
+  float intensity = 0.46f + diffuse * 0.54f;
+  auto channel = [&](int shift) {
+    return (int)std::clamp(((base >> shift) & 255) * intensity, 0.0f, 255.0f);
+  };
+  return IM_COL32(channel(0), channel(8), channel(16), (base >> 24) & 255);
+}
+
 V transform(V v, const Node &n)
 {
   for (int i = 0; i < 3; ++i) v[i] *= n.scale[i];
@@ -381,12 +392,14 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
   app.viewportMax = {pos.x + size.x, pos.y + size.y};
   ImGui::InvisibleButton("viewport_canvas",size,ImGuiButtonFlags_MouseButtonLeft|ImGuiButtonFlags_MouseButtonRight|ImGuiButtonFlags_MouseButtonMiddle);
   bool hovered=ImGui::IsItemHovered(), active=ImGui::IsItemActive();
+  bool cameraHovered = camera_input_allowed(hovered, ImGui::IsWindowHovered());
   ImVec2 mouse=ImGui::GetMousePos();
-  bool looking = hovered && ImGui::IsMouseDown(ImGuiMouseButton_Right);
+  bool looking = cameraHovered && ImGui::IsMouseDown(ImGuiMouseButton_Right);
   if (!app.cam.topDown && looking && ImGui::IsMouseDragging(ImGuiMouseButton_Right)) {
     ImVec2 drag = ImGui::GetMouseDragDelta(ImGuiMouseButton_Right);
-    app.cam.yaw -= drag.x * 0.008f;
-    app.cam.pitch = std::clamp(app.cam.pitch + drag.y * 0.006f, 0.08f, 1.48f);
+    auto orbit = camera_orbit_delta(app.cam.yaw, app.cam.pitch, drag.x, drag.y);
+    app.cam.yaw = orbit[0];
+    app.cam.pitch = orbit[1];
     ImGui::ResetMouseDragDelta(ImGuiMouseButton_Right);
   }
   if (looking) {
@@ -399,12 +412,8 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
     auto movement = camera_fly_delta(app.cam.yaw, app.cam.pitch, app.cam.flySpeed,
         forward, right, vertical, ImGui::GetIO().DeltaTime, ImGui::GetIO().KeyShift);
     for (int axis = 0; axis < 3; ++axis) app.cam.target[axis] += movement[axis];
-    if (ImGui::GetIO().MouseWheel != 0.0f) {
-      app.cam.flySpeed = std::clamp(app.cam.flySpeed *
-          std::exp(ImGui::GetIO().MouseWheel * 0.18f), 0.5f, 80.0f);
-    }
   }
-  if (hovered && ImGui::IsMouseDragging(ImGuiMouseButton_Middle)) {
+  if (cameraHovered && ImGui::IsMouseDragging(ImGuiMouseButton_Middle)) {
     ImVec2 drag = ImGui::GetMouseDragDelta(ImGuiMouseButton_Middle);
     if (ImGui::GetIO().KeyShift) {
       float halfFov = app.cam.fov * pi / 360.0f;
@@ -414,15 +423,15 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
                                        drag.x, drag.y);
       for (int axis = 0; axis < 3; ++axis) app.cam.target[axis] += movement[axis];
     } else {
-      app.cam.yaw -= drag.x * 0.008f;
-      app.cam.pitch = std::clamp(app.cam.pitch + drag.y * 0.006f, 0.08f, 1.48f);
+      auto orbit = camera_orbit_delta(app.cam.yaw, app.cam.pitch, drag.x, drag.y);
+      app.cam.yaw = orbit[0];
+      app.cam.pitch = orbit[1];
     }
     ImGui::ResetMouseDragDelta(ImGuiMouseButton_Middle);
   }
-  if (hovered && !looking) {
+  if (cameraHovered && ImGui::GetIO().MouseWheel != 0.0f) {
     // Keep the orbit pivot fixed while zooming; perspective depth handles the scale.
-    app.cam.dist = std::clamp(app.cam.dist *
-        std::exp(-ImGui::GetIO().MouseWheel * 0.12f), 0.75f, 500.0f);
+    app.cam.dist = camera_zoom_distance(app.cam.dist, ImGui::GetIO().MouseWheel);
   }
   float fovScale = 53.0f / std::max(20.0f, app.cam.fov);
   float viewScale=app.cam.topDown
@@ -527,6 +536,8 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
         float groundAO=0.82f+0.18f*std::clamp((center[1]+n.pos[1]+0.7f)/1.4f,0.0f,1.0f);
         V worldCenter = {center[0] + n.pos[0], center[1] + n.pos[1], center[2] + n.pos[2]};
         ImU32 col=lit_color(f.color,normal,groundAO,app,worldCenter,lights);
+        if (n.type == "Box" || n.type == "Mesh" || n.type == "Marker")
+          col = shade_primitive_face(col, normal);
         queue_face(faces,view,a,b,c,col,ground_material(n));
       }
     }
@@ -600,12 +611,87 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
   if (!landscape) {
     if (const Node *selectedNode = app.doc.find(app.selected)) {
       Node selectedPose = app.preview_node(*selectedNode);
-      ImU32 outline = IM_COL32(255, 205, 92, 245);
-      for (const Face &face : proxy(selectedPose)) {
-        ImVec2 points[] = {project(transform(face.a, selectedPose)),
-                           project(transform(face.b, selectedPose)),
-                           project(transform(face.c, selectedPose))};
-        dl->AddPolyline(points, 3, outline, ImDrawFlags_Closed, 2.0f);
+      const ImU32 outline = IM_COL32(255, 202, 112, 245);
+      const V towardCamera = app.cam.topDown
+          ? V{0, 1, 0} : V{view.sy * view.cp, view.sp, view.cy * view.cp};
+
+      if (selectedPose.type == "Box" || selectedPose.type == "Mesh" ||
+          selectedPose.type == "Marker") {
+        const float halfSize = selectedPose.type == "Marker" ? 0.12f : 0.7f;
+        V corners[8];
+        for (int index = 0; index < 8; ++index) {
+          V local = {index & 1 ? halfSize : -halfSize,
+                     index & 2 ? halfSize : -halfSize,
+                     index & 4 ? halfSize : -halfSize};
+          corners[index] = transform(local, selectedPose);
+        }
+        const int faces[6][4] = {
+            {0, 1, 3, 2}, {4, 6, 7, 5}, {0, 4, 5, 1},
+            {2, 3, 7, 6}, {0, 2, 6, 4}, {1, 5, 7, 3}};
+        bool visibleEdges[box_outer_edge_count()] = {};
+        for (const auto &face : faces) {
+          V normal = cross(subtract(corners[face[1]], corners[face[0]]),
+                           subtract(corners[face[2]], corners[face[0]]));
+          V faceCenter = {
+              (corners[face[0]][0] + corners[face[1]][0] + corners[face[2]][0] + corners[face[3]][0]) * 0.25f - selectedPose.pos[0],
+              (corners[face[0]][1] + corners[face[1]][1] + corners[face[2]][1] + corners[face[3]][1]) * 0.25f - selectedPose.pos[1],
+              (corners[face[0]][2] + corners[face[1]][2] + corners[face[2]][2] + corners[face[3]][2]) * 0.25f - selectedPose.pos[2]};
+          if (dot(normal, faceCenter) < 0.0f)
+            for (float &component : normal) component = -component;
+          if (dot(normal, towardCamera) <= 0.00001f) continue;
+          for (int side = 0; side < 4; ++side) {
+            int a = face[side], b = face[(side + 1) % 4];
+            for (int edge = 0; edge < box_outer_edge_count(); ++edge) {
+              const auto &pair = box_outer_edge_indices[edge];
+              if ((pair[0] == a && pair[1] == b) ||
+                  (pair[0] == b && pair[1] == a)) visibleEdges[edge] = true;
+            }
+          }
+        }
+        for (int edge = 0; edge < box_outer_edge_count(); ++edge) {
+          if (!visibleEdges[edge]) continue;
+          const auto &pair = box_outer_edge_indices[edge];
+          dl->AddLine(project(corners[pair[0]]), project(corners[pair[1]]), outline, 2.0f);
+        }
+      } else {
+        struct OutlineEdge { V a, b; int front = 0; int back = 0; };
+        std::vector<OutlineEdge> edges;
+        auto samePoint = [](V a, V b) {
+          return std::fabs(a[0] - b[0]) < 0.0001f &&
+                 std::fabs(a[1] - b[1]) < 0.0001f &&
+                 std::fabs(a[2] - b[2]) < 0.0001f;
+        };
+        for (const Face &face : proxy(selectedPose)) {
+          V points[] = {transform(face.a, selectedPose),
+                        transform(face.b, selectedPose),
+                        transform(face.c, selectedPose)};
+          V normal = cross(subtract(points[1], points[0]),
+                           subtract(points[2], points[0]));
+          V faceCenter = {(points[0][0] + points[1][0] + points[2][0]) / 3.0f - selectedPose.pos[0],
+                          (points[0][1] + points[1][1] + points[2][1]) / 3.0f - selectedPose.pos[1],
+                          (points[0][2] + points[1][2] + points[2][2]) / 3.0f - selectedPose.pos[2]};
+          if (dot(normal, faceCenter) < 0.0f)
+            for (float &component : normal) component = -component;
+          bool front = dot(normal, towardCamera) > 0.00001f;
+          for (int side = 0; side < 3; ++side) {
+            V a = points[side], b = points[(side + 1) % 3];
+            auto found = std::find_if(edges.begin(), edges.end(), [&](const OutlineEdge &edge) {
+              return (samePoint(edge.a, a) && samePoint(edge.b, b)) ||
+                     (samePoint(edge.a, b) && samePoint(edge.b, a));
+            });
+            if (found == edges.end()) {
+              edges.push_back({a, b, front ? 1 : 0, front ? 0 : 1});
+            } else if (front) {
+              ++found->front;
+            } else {
+              ++found->back;
+            }
+          }
+        }
+        for (const OutlineEdge &edge : edges) {
+          if (edge.front > 0 && (edge.back > 0 || edge.front == 1))
+            dl->AddLine(project(edge.a), project(edge.b), outline, 2.0f);
+        }
       }
     }
     ImVec2 triad = {pos.x + 28.0f, pos.y + size.y - 30.0f};
@@ -795,20 +881,30 @@ void draw_viewport_context_inspector(EditorApp &app)
 void draw_viewport_toolbar(EditorApp &app)
 {
   const char *labels[] = {"Select", "Move", "Rotate", "Scale"};
+  const char *tooltips[] = {"Select objects", "Move selected objects", "Rotate selected objects",
+                            "Scale selected objects"};
   TransformMode modes[] = {TransformMode::Select, TransformMode::Translate,
                            TransformMode::Rotate, TransformMode::Scale};
+  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.0f, 5.0f));
+  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(5.0f, 4.0f));
   for (int index = 0; index < 4; ++index) {
     bool active = app.transform == modes[index];
-    if (active) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.26f, 0.44f, 0.56f, 1));
+    if (active) {
+      ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.16f, 0.39f, 0.34f, 1.0f));
+      ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.20f, 0.47f, 0.40f, 1.0f));
+      ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.13f, 0.34f, 0.30f, 1.0f));
+    }
     if (ImGui::SmallButton(labels[index])) app.transform = modes[index];
-    if (active) ImGui::PopStyleColor();
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tooltips[index]);
+    if (active) ImGui::PopStyleColor(3);
     if (index != 3) ImGui::SameLine();
   }
+  ImGui::PopStyleVar(2);
   ImGui::SameLine();
   ImGui::Checkbox("Grid snap", &app.gridSnap);
   ImGui::SameLine();
   ImGui::Checkbox("Grid", &app.showGrid);
-  ImGui::SameLine(ImGui::GetWindowWidth() - 430.0f);
+  ImGui::SameLine(ImGui::GetWindowWidth() - 470.0f);
   ImGui::TextDisabled("View");
   ImGui::SameLine();
   const char *viewNames[] = {"Perspective", "Isometric", "Top", "Front", "Side"};
@@ -822,7 +918,12 @@ void draw_viewport_toolbar(EditorApp &app)
     ImGui::EndCombo();
   }
   ImGui::SameLine();
-  ImGui::TextDisabled("Fly %.1fx", app.cam.flySpeed);
+  ImGui::TextDisabled("Fly");
+  ImGui::SameLine();
+  ImGui::SetNextItemWidth(76.0f);
+  ImGui::DragFloat("##fly_speed", &app.cam.flySpeed, 0.25f, 0.5f, 80.0f, "%.1f");
+  if (ImGui::IsItemHovered()) ImGui::SetTooltip("Fly speed");
+  app.cam.flySpeed = std::clamp(app.cam.flySpeed, 0.5f, 80.0f);
   ImGui::SameLine();
   ImGui::TextDisabled("Shading");
   ImGui::SameLine();
