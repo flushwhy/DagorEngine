@@ -23,7 +23,6 @@ Dependencies =
 
   $(Root)/prog/3rdPartyLibs/codecs/libogg-1.1.3/jamfile
   $(Root)/prog/3rdPartyLibs/codecs/libtheora-1.0/jamfile
-  $(Root)/prog/3rdPartyLibs/codecs/opus-1.1/jamfile
   $(Root)/prog/3rdPartyLibs/codecs/speexdsp-1.2.0/jamfile
 
   $(Root)/prog/3rdPartyLibs/convert/fastDXT/jamfile
