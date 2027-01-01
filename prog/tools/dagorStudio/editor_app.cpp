@@ -4,6 +4,9 @@
 #if defined(FLEEB_PLUGIN_ENET_ENABLED)
 int fleeb_enet_plugin_self_test(int &checks, int &failed);
 #endif
+#if defined(FLEEB_PLUGIN_STEAMAUDIO_ENABLED)
+int fleeb_steamaudio_plugin_self_test(int &checks, int &failed);
+#endif
 #if defined(FLEEB_PLUGIN_RIVE_ENABLED)
 int fleeb_rive_plugin_self_test(int &checks, int &failed);
 #endif
@@ -749,6 +752,9 @@ int editor_self_test()
   fleeb_plugin_registry_self_test(checks, failed);
 #if defined(FLEEB_PLUGIN_ENET_ENABLED)
   fleeb_enet_plugin_self_test(checks, failed);
+#endif
+#if defined(FLEEB_PLUGIN_STEAMAUDIO_ENABLED)
+  fleeb_steamaudio_plugin_self_test(checks, failed);
 #endif
 #if defined(FLEEB_PLUGIN_RIVE_ENABLED)
   fleeb_rive_plugin_self_test(checks, failed);

@@ -56,14 +56,15 @@ for the default build.
 
 ## Optional plugins
 
-- plugin_enet — ENet and daNet networking integration.
-- plugin_steamaudio — miniaudio and Steam Audio integration.
+- plugin_enet — implemented ENet and daNet networking integration.
+- plugin_steamaudio — vendored miniaudio audio engine with headless tone/mixer
+  support; the Steam Audio SDK is optional.
 - plugin_rive — software-rendered RGBA UI overlay with an optional
   rive-cpp runtime hook.
 
-All plugin options are disabled by default. The Rive plugin can be built and
-tested without a display, GPU, or external SDK. See [Plugins and ABI](./plugins)
-for the optional runtime setup.
+All plugin options are disabled by default. Enabling an option does not
+download an external SDK or package. See [Plugins and ABI](./plugins) for the
+optional Steam Audio and Rive SDK setup and allocation tracking details.
 
 ## More detail
 

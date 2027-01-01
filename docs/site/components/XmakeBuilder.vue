@@ -74,7 +74,7 @@ async function copyCommand(command: string) {
     </label>
     <label class="plugin-option">
       <input v-model="plugins.plugin_steamaudio" type="checkbox">
-      <span><code>plugin_steamaudio</code><small>Off by default. Enable only when needed.</small></span>
+      <span><code>plugin_steamaudio</code><small>Headless miniaudio; Steam Audio SDK is optional.</small></span>
     </label>
     <label class="plugin-option">
       <input v-model="plugins.plugin_rive" type="checkbox">

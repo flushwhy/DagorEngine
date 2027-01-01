@@ -43,28 +43,36 @@ All plugin flags are disabled by default.
 
 | Xmake option | Integration | Default |
 | --- | --- | --- |
-| plugin_enet | ENet and daNet networking | Off |
-| plugin_steamaudio | miniaudio and Steam Audio | Off |
+| plugin_enet | ENet and daNet networking (implemented) | Off |
+| plugin_steamaudio | miniaudio audio engine; optional Steam Audio context/HRTF | Off |
 | plugin_rive | Rive UI with a headless software overlay | Off |
 
-### Rive UI
 
-The plugin_rive option builds the opt-in UI plugin. The current implementation
-provides a deterministic 64 × 64 RGBA software overlay, advances an animation
-frame timer, and runs without a window, GPU, or display server. The Studio
-self-test loads it through PluginRegistry, renders multiple frames, checks
-that pixel data is present, and verifies the rive allocation tag returns to
-zero after shutdown.
+### Networking: ENet
 
-The Rive C++ runtime (rive-cpp) is optional and is not vendored in this
-repository. If you have built or installed it separately, set
-RIVE_CPP_INCLUDE_DIR to the directory containing rive/file.hpp when
-configuring Xmake. A vendored include tree at
-prog/3rdPartyLibs/rive-cpp/include is detected automatically. Set
-RIVE_CPP_LIBRARY to a built runtime library file if your SDK build requires
-explicit linking. The plugin then compiles its guarded runtime integration hook. Without those
-settings, the software RGBA overlay is the complete backend and no external
-package is downloaded.
+`plugin_enet` is implemented and was merged in PR #10. It uses the vendored
+ENet source and is covered by the Studio self-test with a local loopback
+connection.
+
+### Audio: miniaudio and Steam Audio
+
+`plugin_steamaudio` builds the opt-in Fleeb audio adapter. It uses the vendored
+miniaudio 0.11.23 header and does not need a physical audio device: the engine
+runs in no-device mode and can render mixer frames for deterministic CI tests.
+The self-test loads it through PluginRegistry, renders a headless 440 Hz tone,
+shuts it down, and checks that the `steamaudio` allocation tag has no live bytes.
+The new plugin target does not link FMOD.
+
+Steam Audio is an optional extension, not a required dependency. The Steam
+Audio SDK (`phonon.h` and its `phonon` library) is not vendored in this tree.
+When installed separately, set `STEAMAUDIO_INCLUDE_DIR` and
+`STEAMAUDIO_LIBRARY_DIR` while configuring Xmake. If both `phonon.h` and the
+platform `phonon` library are found, the adapter also initializes a Steam Audio
+context and default HRTF. This establishes the optional SDK lifecycle; routing
+miniaudio voices through Steam Audio spatial effects can be added without
+changing the plugin ABI. If SDK initialization fails, miniaudio remains usable.
+Without those paths, the miniaudio backend still builds and runs normally. No
+SDK or binary is downloaded by the build.
 
 Enable only the integration your build needs. These options do not make
 external packages mandatory.
