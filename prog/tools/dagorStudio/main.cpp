@@ -1,4 +1,4 @@
-// Dagor Studio - lightweight standalone editor shell (Phase 1).
+// Fleeb Studio - lightweight standalone editor shell.
 #include "editor_app.h"
 
 #include <cstdio>

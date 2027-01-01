@@ -1,4 +1,5 @@
 #include "editor_app.h"
+#include "plugin_registry.h"
 
 #include <debug/dag_assert.h>
 
@@ -465,7 +466,7 @@ int run_editor(EditorApp &app, int argc, char **argv)
   (void)argc;
   (void)argv;
   SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT | FLAG_WINDOW_HIGHDPI);
-  InitWindow(1600, 900, "Dagor Studio - Phase 1");
+  InitWindow(1600, 900, "Fleeb Studio");
   SetTargetFPS(60);
 
   ImGui::CreateContext();
@@ -492,7 +493,7 @@ int run_editor(EditorApp &app, int argc, char **argv)
   if (!loadedFont) io.Fonts->AddFontDefault();
   Vector2 dpi = GetWindowScaleDPI();
   ImGui::GetStyle().FontScaleDpi = std::max(1.0f, std::max(dpi.x, dpi.y));
-  app.log("Dagor Studio ready - default project: %s", app.projectDir.c_str());
+  app.log("Fleeb Studio ready - default project: %s", app.projectDir.c_str());
 
   int smokeFrame = 0;
   int smokeResult = 0;
@@ -680,6 +681,8 @@ int editor_self_test()
   check(ln && ln->name == "Cube" && ln->pos[0] == 5.0f);
   fs::remove(tmp);
 
+  fleeb_plugin_registry_self_test(checks, failed);
+
   EditorApp app;
   float h0 = app.doc.height[32 * EditorApp::HM_SIZE + 32];
   app.apply_brush(32, 32);
@@ -690,6 +693,6 @@ int editor_self_test()
   app.animTime = 0.5f;
   check(app.doc.duration > app.animTime);
 
-  std::printf("dagor-studio self-test: %s (%d checks)\n", failed ? "FAIL" : "PASS", checks);
+  std::printf("Fleeb Studio self-test: %s (%d checks)\n", failed ? "FAIL" : "PASS", checks);
   return failed ? 1 : 0;
 }

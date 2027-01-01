@@ -6,7 +6,7 @@
 set_project("DagorEngine")
 set_xmakever("2.9.0")
 
--- raylib is used by the standalone Dagor Studio window and renderer.
+-- raylib is used by the standalone Fleeb Studio window and renderer.
 add_requires("raylib")
 
 ---------------------------------------------------------------- options ----
@@ -23,6 +23,9 @@ option("tools")     set_default(false) set_showmenu(true) set_description("Build
 option("blkeditor") set_default(false) set_showmenu(true) set_description("Build blkEditor on Windows (stages Scintilla.dll/Lexilla.dll when available)") option_end()
 option("samples")   set_default(false) set_showmenu(true) set_description("Build samples (physTest; still needs the remaining libs listed in BUILD_XMAKE.md)") option_end()
 option("clangcl")   set_default(false) set_showmenu(true) set_description("Use clang-cl instead of MSVC") option_end()
+option("plugin_enet") set_default(false) set_showmenu(true) set_description("Enable the ENet + daNet plugin (reserved for Step 2)") option_end()
+option("plugin_steamaudio") set_default(false) set_showmenu(true) set_description("Enable the miniaudio + Steam Audio plugin (reserved for Step 3)") option_end()
+option("plugin_rive") set_default(false) set_showmenu(true) set_description("Enable the Rive UI plugin (reserved for Step 4)") option_end()
 
 ---------------------------------------------------------------- globals ----
 add_rules("mode.debug", "mode.release")
@@ -239,8 +242,8 @@ target("startup")
     add_deps("eastl")
 target_end()
 
-------------------------------------------------------- dagor studio ------
--- Standalone Phase 1 editor shell. Uses vendored ImGui (docking branch) and
+------------------------------------------------------- fleeb studio ------
+-- Fleeb Studio standalone editor shell. Uses vendored ImGui (docking branch) and
 -- raylib/rlgl only for the window/input/render backend; no daEditor3x libs.
 target("dagor-studio")
     set_kind("binary")

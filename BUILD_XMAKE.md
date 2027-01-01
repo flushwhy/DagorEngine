@@ -1,4 +1,8 @@
-# Building with Xmake (Windows x64 and ARM64, incremental scaffold)
+# Fleeb Engine: Building with Xmake
+
+Fleeb Engine builds on the DagorEngine foundation by Gaijin Entertainment. Fleeb Studio is the lightweight editor target in this incremental Xmake port. The upstream project and original BSD-3-Clause notice are credited in [NOTICE.md](NOTICE.md) and [LICENSE](LICENSE).
+
+The Xmake build remains an incremental port of the upstream Jam build; legacy target and source paths are retained for compatibility.
 
 `xmake.lua` at the repo root is an **incremental** port of the Jam build
 (`prog/_jBuild`). Jam remains the reference build and is untouched — read its
@@ -23,6 +27,9 @@ Useful config flags (all boolean, default `false` unless noted):
 | `--dx12=yes` / `--vulkan=yes` | driver targets (not yet ported; options reserved) |
 | `--fmod/--nvapi/--ffx/--agility/--aftermath/--ags/--streamline=yes` | optional vendor SDK integrations (default off; none are required) |
 | `--clangcl=yes` | use clang-cl instead of MSVC |
+| `--plugin_enet=yes` | reserve the ENet + daNet plugin integration (default off) |
+| `--plugin_steamaudio=yes` | reserve the miniaudio + Steam Audio integration (default off) |
+| `--plugin_rive=yes` | reserve the Rive UI integration (default off) |
 
 `xmake f -y` succeeds without Win 8.1 SDK, VS 2019, or any optional GPU vendor SDK: it picks
 the newest installed MSVC toolset and the newest installed Windows 10/11 SDK

@@ -1,3 +1,15 @@
+# Fleeb Engine
+
+**Fleeb Engine** is a development line built on the DagorEngine foundation.
+**Fleeb Studio** is its lightweight scene and editor workspace.
+
+DagorEngine was created by **Gaijin Entertainment** and remains the upstream
+foundation for this project. This repository preserves its original BSD-3-Clause
+license and copyright notice; see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).
+
+The existing DagorEngine build instructions and source layout remain applicable.
+Internal paths and build target names are intentionally retained for compatibility.
+
 ## How to Build: Environment
 Requirements for building and using the Dagor Engine toolkit: Windows 10 (x64), 16 GB of RAM, 200 GB of HDD/SSD space.
 
