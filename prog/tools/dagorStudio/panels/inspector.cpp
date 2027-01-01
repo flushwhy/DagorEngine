@@ -178,12 +178,29 @@ static void draw_inspector_contents(EditorApp &app, bool compact)
 
   ImGui::Separator();
   auto edit_vector = [&](const char *label, float *value) {
-    float edited[3] = {value[0], value[1], value[2]};
+    const ImVec4 axisColors[] = {StudioTheme::tokens().axisX,
+                                 StudioTheme::tokens().axisY,
+                                 StudioTheme::tokens().axisZ};
+    ImGui::TextDisabled("%s", label);
+    ImGui::SameLine(94.0f);
+    float fieldWidth = (ImGui::GetContentRegionAvail().x - 12.0f) / 3.0f;
     ImGui::PushFont(StudioTheme::mono_font(), 0.0f);
-    bool changed = ImGui::InputFloat3(label, edited);
+    for (int axis = 0; axis < 3; ++axis) {
+      if (axis) ImGui::SameLine(0.0f, 6.0f);
+      char id[16];
+      std::snprintf(id, sizeof(id), "##%s_%d", label, axis);
+      ImGui::PushID(id);
+      ImGui::PushStyleColor(ImGuiCol_Text, axisColors[axis]);
+      ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 7.0f);
+      ImGui::SetNextItemWidth(fieldWidth);
+      bool changed = ImGui::InputFloat("", &value[axis], 0.0f, 0.0f, "%.3f");
+      ImGui::PopStyleVar();
+      ImGui::PopStyleColor();
+      if (ImGui::IsItemActivated()) app.snapshot();
+      (void)changed;
+      ImGui::PopID();
+    }
     ImGui::PopFont();
-    if (ImGui::IsItemActivated()) app.snapshot();
-    if (changed) for (int i = 0; i < 3; ++i) value[i] = edited[i];
   };
   float *values[] = {n->pos, n->rot, n->scale};
   edit_vector("Position", values[0]);

@@ -54,6 +54,18 @@ The Outliner uses full-width scene rows with a soft hover state, a tinted
 selection bar, hierarchy guides, compact type markers, and visibility toggles.
 Its search field and object-count footer share the same visual language.
 
+## Floating card layout
+
+Viewport, Outliner, and the bottom Asset Drawer / Output Log sit in separate
+rounded cards with dark gutters between them. Compact pill headers identify
+the active workspace panels without taking space away from the viewport.
+The floating Inspector remains contextual and is not permanently docked.
+
+The floating transform popover uses red, green, and blue numeric fields for
+X, Y, and Z across Position, Rotation, and Scale. A small RGB orientation
+gizmo in the viewport corner tracks the current camera view. Asset Drawer
+entries use compact type-colored tiles for common asset families.
+
 ## Viewport camera controls
 
 Use these controls while the pointer is over the viewport:

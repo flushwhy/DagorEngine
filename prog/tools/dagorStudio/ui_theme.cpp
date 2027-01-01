@@ -14,7 +14,16 @@ const DesignTokens kTokens = {
   {0.885f, 0.910f, 0.940f, 1.0f}, // text
   {0.535f, 0.585f, 0.645f, 1.0f}, // muted
   {0.365f, 0.620f, 0.755f, 1.0f}, // steel blue
-  {0.185f, 0.330f, 0.405f, 0.72f} // selected fill
+  {0.185f, 0.330f, 0.405f, 0.72f}, // selected fill
+  {0.045f, 0.052f, 0.066f, 1.0f}, // card gutter
+  {0.86f, 0.34f, 0.38f, 1.0f}, // X
+  {0.39f, 0.76f, 0.49f, 1.0f}, // Y
+  {0.38f, 0.58f, 0.90f, 1.0f}, // Z
+  {0.40f, 0.61f, 0.82f, 1.0f}, // mesh
+  {0.67f, 0.55f, 0.84f, 1.0f}, // texture
+  {0.83f, 0.66f, 0.40f, 1.0f}, // material
+  {0.40f, 0.76f, 0.68f, 1.0f}, // shader
+  {0.82f, 0.53f, 0.60f, 1.0f}  // audio
 };
 
 ImFont *gMonoFont = nullptr;
@@ -42,7 +51,8 @@ bool tokens_valid()
 {
   return kTokens.windowBg.x > 0.0f && kTokens.panelBg.x > kTokens.windowBg.x &&
       kTokens.elevatedBg.x > kTokens.panelBg.x && kTokens.accent.w > 0.0f &&
-      kTokens.border.w > 0.0f;
+      kTokens.border.w > 0.0f && kTokens.axisX.x > 0.0f &&
+      kTokens.axisY.y > 0.0f && kTokens.axisZ.z > 0.0f;
 }
 
 void load_fonts(ImGuiIO &io)
@@ -137,6 +147,38 @@ void apply_style(float dpiScale)
   style.Colors[ImGuiCol_DockingEmptyBg] = window;
   style.ScaleAllSizes(std::max(1.0f, dpiScale));
   style.FontScaleDpi = std::max(1.0f, dpiScale);
+}
+
+bool pill_tab(const char *label, bool active)
+{
+  ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 10.0f);
+  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.0f, 5.0f));
+  if (active) {
+    ImGui::PushStyleColor(ImGuiCol_Button, kTokens.accentSoft);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kTokens.accentSoft);
+    ImGui::PushStyleColor(ImGuiCol_Text, kTokens.text);
+  } else {
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1, 1, 1, 0.06f));
+    ImGui::PushStyleColor(ImGuiCol_Text, kTokens.mutedText);
+  }
+  bool pressed = ImGui::Button(label);
+  ImGui::PopStyleColor(3);
+  ImGui::PopStyleVar(2);
+  return pressed;
+}
+
+void card_header(const char *title, const char *subtitle)
+{
+  ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 10.0f);
+  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.0f, 5.0f));
+  pill_tab(title, true);
+  ImGui::PopStyleVar(2);
+  if (subtitle) {
+    ImGui::SameLine();
+    ImGui::TextDisabled("%s", subtitle);
+  }
+  ImGui::Spacing();
 }
 
 } // namespace StudioTheme

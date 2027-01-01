@@ -160,14 +160,16 @@ void draw_node(EditorApp &app, int id, int depth)
 
 void draw_scene_tree_panel(EditorApp &app)
 {
+  ImGui::PushStyleColor(ImGuiCol_WindowBg, StudioTheme::tokens().panelBg);
   ImGui::Begin("Outliner", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking);
   if (!app.rightRailOpen) {
     if (ImGui::Button("+", ImVec2(-1, 0))) app.rightRailOpen = true;
     ImGui::End();
+    ImGui::PopStyleColor();
     return;
   }
 
-  ImGui::TextUnformatted("SCENE");
+  StudioTheme::card_header("Outliner", "Scene hierarchy");
   ImGui::SameLine(ImGui::GetWindowWidth() - 48.0f);
   ImGui::TextDisabled("%zu", app.doc.nodes.size() > 0 ? app.doc.nodes.size() - 1 : 0);
   ImGui::Spacing();
@@ -182,12 +184,29 @@ void draw_scene_tree_panel(EditorApp &app)
       ImVec2(searchIcon.x + 13.0f, searchIcon.y + 15.0f), searchTint, 1.4f);
   ImGui::Dummy(ImVec2(15.0f, 18.0f));
   ImGui::SameLine(0.0f, 5.0f);
-  ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - (hasFilter ? 30.0f : 0.0f));
+  ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 32.0f - (hasFilter ? 30.0f : 0.0f));
   ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(9.0f, 7.0f));
   ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 6.0f);
   ImGui::InputTextWithHint("##outliner_filter", "Search objects...", app.outlinerFilter,
       sizeof(app.outlinerFilter));
   ImGui::PopStyleVar(2);
+  ImGui::SameLine(0.0f, 4.0f);
+  ImGui::PushStyleColor(ImGuiCol_Button, StudioTheme::tokens().accentSoft);
+  ImGui::PushStyleColor(ImGuiCol_ButtonHovered, StudioTheme::tokens().accent);
+  if (ImGui::SmallButton("+")) ImGui::OpenPopup("outliner_add");
+  ImGui::PopStyleColor(2);
+  if (ImGui::BeginPopup("outliner_add")) {
+    const char *types[] = {"Box", "Sphere", "Light", "Camera", "Plane"};
+    for (const char *type : types) {
+      if (ImGui::MenuItem(type)) {
+        app.snapshot();
+        app.selected = app.doc.add_node(type, type);
+        app.contextInspectorOpen = true;
+        if (!app.contextInspectorPinned) app.contextPositionInitialized = false;
+      }
+    }
+    ImGui::EndPopup();
+  }
   if (hasFilter) {
     ImGui::SameLine(0.0f, 4.0f);
     if (ImGui::SmallButton("x")) app.outlinerFilter[0] = '\0';
@@ -244,4 +263,5 @@ void draw_scene_tree_panel(EditorApp &app)
     ImGui::EndPopup();
   }
   ImGui::End();
+  ImGui::PopStyleColor();
 }

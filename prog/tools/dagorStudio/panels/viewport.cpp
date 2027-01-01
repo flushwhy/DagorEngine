@@ -843,6 +843,36 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
     }
   }
   dl->PopClipRect();
+
+  // Camera-aligned orientation cube: the projected world axes rotate with the view.
+  ImVec2 cubeCenter(pos.x + size.x - 34.0f, pos.y + 36.0f);
+  const float cubeScale = 13.0f;
+  ImVec2 projectedOrigin = project({0, 0, 0});
+  V axes[3] = {{1,0,0}, {0,1,0}, {0,0,1}};
+  const ImU32 axisColors[] = {IM_COL32(224, 91, 98, 255),
+                              IM_COL32(105, 205, 127, 255),
+                              IM_COL32(100, 151, 232, 255)};
+  ImVec2 projected[3];
+  for (int axis = 0; axis < 3; ++axis) {
+    float depth = 0.0f;
+    ImVec2 point = project(axes[axis], &depth);
+    (void)depth;
+    float dx = point.x - projectedOrigin.x;
+    float dy = point.y - projectedOrigin.y;
+    float length = std::max(0.001f, std::hypot(dx, dy));
+    projected[axis] = ImVec2(cubeCenter.x + dx / length * cubeScale,
+                             cubeCenter.y + dy / length * cubeScale);
+  }
+  dl->AddCircleFilled(cubeCenter, 19.0f, IM_COL32(15, 20, 27, 205), 24);
+  dl->AddCircle(cubeCenter, 19.0f, IM_COL32(111, 132, 154, 110), 24, 1.0f);
+  for (int axis = 0; axis < 3; ++axis) {
+    ImVec2 end(projected[axis].x, projected[axis].y);
+    dl->AddLine(cubeCenter, end, axisColors[axis], 2.6f);
+    dl->AddCircleFilled(end, 4.0f, axisColors[axis], 12);
+    const char labels[] = {'X', 'Y', 'Z'};
+    dl->AddText(ImVec2(end.x + 4.0f, end.y - 6.0f), axisColors[axis],
+                &labels[axis], &labels[axis] + 1);
+  }
 }
 
 void draw_viewport_context_inspector(EditorApp &app)
@@ -944,10 +974,13 @@ void draw_viewport_toolbar(EditorApp &app)
 
 void draw_viewport_panel(EditorApp &app)
 {
+  ImGui::PushStyleColor(ImGuiCol_WindowBg, StudioTheme::tokens().panelBg);
   ImGui::Begin("Viewport", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking);
+  StudioTheme::card_header("Viewport", "Scene workspace");
   draw_viewport_toolbar(app);
   ImGui::Separator();
   draw_viewport_canvas(app, false);
   draw_viewport_context_inspector(app);
   ImGui::End();
+  ImGui::PopStyleColor();
 }
