@@ -419,31 +419,38 @@ static void draw_layout_splitters(EditorApp &app, ImVec2 area, float centerWidth
 {
   if (app.layoutUnlocked) return;
   ImGuiIO &io = ImGui::GetIO();
-  ImGui::SetNextWindowPos({area.x + gap + centerWidth + gap * 0.5f - 3.0f,
+  ImGui::SetNextWindowPos({area.x + gap + centerWidth + gap * 0.5f - splitter_window_width() * 0.5f,
                            area.y + gap});
-  ImGui::SetNextWindowSize({6.0f, mainHeight});
+  ImGui::SetNextWindowSizeConstraints({splitter_window_width(), 1.0f},
+                                      {splitter_window_width(), 100000.0f});
+  ImGui::SetNextWindowSize({splitter_window_width(), mainHeight});
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
   ImGui::Begin("##viewport_outliner_splitter", nullptr,
-      ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
-      ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus |
-      ImGuiWindowFlags_NoFocusOnAppearing);
+      ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
+      ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking |
+      ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoFocusOnAppearing);
   ImGui::SetNextItemAllowOverlap();
-  ImGui::InvisibleButton("##vertical_split", {6.0f, mainHeight});
+  ImGui::InvisibleButton("##vertical_split", {splitter_window_width(), mainHeight});
   bool verticalActive = ImGui::IsItemActive();
   if (verticalActive) app.rightPanelWidth = std::clamp(app.rightPanelWidth - io.MouseDelta.x, 220.0f, 440.0f);
   ImGui::End();
+  ImGui::PopStyleVar();
 
   if (drawerVisible) {
     float y = area.y + gap + mainHeight + gap * 0.5f;
     ImGui::SetNextWindowPos({area.x + gap, y - 3.0f});
+    ImGui::SetNextWindowSizeConstraints({1.0f, 6.0f}, {100000.0f, 6.0f});
     ImGui::SetNextWindowSize({centerWidth, 6.0f});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
     ImGui::Begin("##drawer_height_splitter", nullptr,
-        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
-        ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus |
+        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
+        ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoBringToFrontOnFocus |
         ImGuiWindowFlags_NoFocusOnAppearing);
     ImGui::InvisibleButton("##horizontal_split", {centerWidth, 6.0f});
     if (ImGui::IsItemActive()) app.drawerPanelHeight = std::clamp(
         app.drawerPanelHeight - io.MouseDelta.y, 120.0f, 420.0f);
     ImGui::End();
+    ImGui::PopStyleVar();
   }
 }
 
@@ -578,12 +585,11 @@ int run_editor(EditorApp &app, int argc, char **argv)
     }
 
     draw_layout_splitters(app, area, centerWidth, mainHeight, gap, drawerVisible);
-    // Keep a small safety inset between the Outliner frame and the viewport
-    // splitter so its title and footer do not sit under adjacent window bounds.
-    constexpr float outlinerEdgeInset = 8.0f;
-    ImGui::SetNextWindowPos({area.x + areaSize.x - rightWidth - gap + outlinerEdgeInset,
-                             area.y + gap}, layoutCondition);
-    ImGui::SetNextWindowSize({rightWidth - outlinerEdgeInset, mainHeight}, layoutCondition);
+    // The Outliner starts after the splitter's actual right edge plus one panel gap.
+    // Locked panels ignore any stale positions/sizes from imgui.ini.
+    const float outlinerX = outliner_panel_x(area.x, areaSize.x, rightWidth, gap, centerWidth);
+    ImGui::SetNextWindowPos({outlinerX, area.y + gap}, layoutCondition);
+    ImGui::SetNextWindowSize({area.x + areaSize.x - gap - outlinerX, mainHeight}, layoutCondition);
     draw_scene_tree_panel(app);
 
     if (app.showInspectorFallback) {
@@ -926,6 +932,12 @@ int editor_self_test()
   check((lockedFlags & ImGuiWindowFlags_NoMove) && (lockedFlags & ImGuiWindowFlags_NoResize) &&
         (lockedFlags & ImGuiWindowFlags_NoCollapse) && (lockedFlags & ImGuiWindowFlags_NoBringToFrontOnFocus));
   check((main_panel_window_flags(true) & ImGuiWindowFlags_NoMove) == 0);
+  check((lockedFlags & ImGuiWindowFlags_NoDocking) &&
+        (lockedFlags & ImGuiWindowFlags_NoSavedSettings));
+  check(splitter_window_width() == 6.0f);
+  const float testOutlinerX = outliner_panel_x(8.0f, 1920.0f, 300.0f, 8.0f, 1596.0f);
+  const float testSplitterRight = 8.0f + 8.0f + 1596.0f + 4.0f + 3.0f;
+  check(testOutlinerX >= testSplitterRight + 8.0f);
   check(gizmo_drag_blocks_camera(true) && !gizmo_drag_blocks_camera(false));
   check(gizmo_hit_axis({2.0f, 8.0f, 7.0f}, 9.0f) == 0);
   check(gizmo_hit_axis({8.0f, 2.0f, 7.0f}, 9.0f) == 1);

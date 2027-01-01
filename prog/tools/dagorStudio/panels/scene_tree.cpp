@@ -173,10 +173,12 @@ void draw_node(EditorApp &app, int id, int depth)
 void draw_scene_tree_panel(EditorApp &app)
 {
   ImGui::PushStyleColor(ImGuiCol_WindowBg, StudioTheme::tokens().panelBg);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.0f, 10.0f));
   ImGui::Begin("Outliner", nullptr, main_panel_window_flags(app.layoutUnlocked));
   if (!app.rightRailOpen) {
     if (ImGui::Button("+", ImVec2(-1, 0))) app.rightRailOpen = true;
     ImGui::End();
+    ImGui::PopStyleVar();
     ImGui::PopStyleColor();
     return;
   }
@@ -270,5 +272,6 @@ void draw_scene_tree_panel(EditorApp &app)
     ImGui::EndPopup();
   }
   ImGui::End();
+  ImGui::PopStyleVar();
   ImGui::PopStyleColor();
 }

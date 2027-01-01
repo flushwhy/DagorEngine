@@ -24,8 +24,18 @@ inline ImGuiWindowFlags main_panel_window_flags(bool unlocked)
 {
   if (unlocked) return ImGuiWindowFlags_NoCollapse;
   return ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
-         ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoBringToFrontOnFocus;
+         ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoBringToFrontOnFocus |
+         ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings;
 }
+inline constexpr float splitter_window_width() { return 6.0f; }
+inline float outliner_panel_x(float areaX, float areaWidth, float rightWidth,
+                              float gap, float centerWidth)
+{
+  const float splitterRight = areaX + gap + centerWidth + gap * 0.5f +
+                              splitter_window_width() * 0.5f;
+  return std::max(areaX + areaWidth - rightWidth - gap, splitterRight + gap);
+}
+
 inline bool gizmo_drag_blocks_camera(bool active) { return active; }
 
 inline constexpr int shading_mode_count() { return 4; }
