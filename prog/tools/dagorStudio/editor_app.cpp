@@ -513,36 +513,31 @@ int run_editor(EditorApp &app, int argc, char **argv)
     ImGuiViewport *mainViewport = ImGui::GetMainViewport();
     ImVec2 area = mainViewport->WorkPos;
     ImVec2 areaSize = mainViewport->WorkSize;
-    const float toolbarHeight = 40.0f;
     const float statusHeight = 30.0f;
     const float cardGap = 8.0f;
     const float drawerHeight = (app.assetDrawerOpen || app.outputDrawerOpen) ? 220.0f : 0.0f;
     const float rightWidth = app.rightRailOpen ? 260.0f : 38.0f;
-    const float contentHeight = areaSize.y - toolbarHeight - statusHeight - drawerHeight - cardGap * 3.0f;
+    const float contentHeight = areaSize.y - statusHeight - drawerHeight - cardGap * 3.0f;
     const float centerWidth = std::max(260.0f, areaSize.x - rightWidth - cardGap * 3.0f);
 
-    ImGui::SetNextWindowPos(area);
-    ImGui::SetNextWindowSize({areaSize.x, toolbarHeight});
-    draw_main_toolbar(app);
-
-    ImGui::SetNextWindowPos({area.x + cardGap, area.y + toolbarHeight + cardGap});
+    ImGui::SetNextWindowPos({area.x + cardGap, area.y + cardGap});
     ImGui::SetNextWindowSize({centerWidth, contentHeight});
     if (app.workspace == Workspace::Scene) draw_viewport_panel(app);
     else if (app.workspace == Workspace::Landscape) draw_landscape_panel(app);
     else draw_animation_panel(app);
 
-    ImGui::SetNextWindowPos({area.x + cardGap * 2.0f + centerWidth, area.y + toolbarHeight + cardGap});
+    ImGui::SetNextWindowPos({area.x + cardGap * 2.0f + centerWidth, area.y + cardGap});
     ImGui::SetNextWindowSize({rightWidth, contentHeight});
     draw_scene_tree_panel(app);
 
     if (app.showInspectorFallback) {
-      ImGui::SetNextWindowPos({area.x + cardGap * 2.0f + centerWidth - 370.0f, area.y + toolbarHeight + cardGap * 2.0f});
+      ImGui::SetNextWindowPos({area.x + cardGap * 2.0f + centerWidth - 370.0f, area.y + cardGap * 2.0f});
       ImGui::SetNextWindowSize({350.0f, std::min(520.0f, contentHeight - 20.0f)});
       draw_inspector_panel(app);
     }
 
     if (app.assetDrawerOpen || app.outputDrawerOpen) {
-      ImGui::SetNextWindowPos({area.x + cardGap, area.y + toolbarHeight + contentHeight + cardGap * 2.0f});
+      ImGui::SetNextWindowPos({area.x + cardGap, area.y + contentHeight + cardGap * 2.0f});
       ImGui::SetNextWindowSize({areaSize.x - cardGap * 2.0f, drawerHeight});
       if (app.assetDrawerOpen) draw_filesystem_panel(app);
       else draw_console_panel(app);

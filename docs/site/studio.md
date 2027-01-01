@@ -52,18 +52,20 @@ fonts or ImGui's default font. UI sizing follows the macOS display scale.
 
 The Outliner uses full-width scene rows with a soft hover state, a tinted
 selection bar, hierarchy guides, compact type markers, and visibility toggles.
-Its search field and object-count footer share the same visual language.
+Its search field stays clear, with the object count kept quietly in the footer.
 
 ## Floating card layout
 
-Viewport, Outliner, and the bottom Asset Drawer / Output Log sit in separate
-rounded cards with dark gutters between them. Compact pill headers identify
-the active workspace panels without taking space away from the viewport.
-The floating Inspector remains contextual and is not permanently docked.
+The editor uses one slim top bar for menus, the Mode picker, Add, Play, and save
+status. Viewport tools sit in one compact floating overlay strip inside the
+scene view. The Outliner has no repeated title row, and the floating Inspector
+remains contextual rather than permanently docked.
 
 The floating transform popover uses red, green, and blue numeric fields for
 X, Y, and Z across Position, Rotation, and Scale. A small RGB orientation
-gizmo in the viewport corner tracks the current camera view. Asset Drawer
+gizmo in the viewport corner tracks the current camera view. The viewport
+uses a slate-blue sky fading to a misty horizon, with minor and major grid
+lines that soften into distance fog. Asset Drawer
 entries use compact type-colored tiles for common asset families.
 
 ## Viewport camera controls
@@ -78,6 +80,6 @@ Use these controls while the pointer is over the viewport:
 - **Shift + MMB drag** — pan the view.
 - **Scroll wheel** — zoom in or out.
 
-Adjust **Fly speed** in the viewport toolbar to change movement speed. Camera
-input stays inside the viewport, so the floating Inspector and Outliner remain
+Adjust **Fly speed** in the floating viewport tool strip to change movement
+speed. Camera input stays inside the viewport, so the floating Inspector and Outliner remain
 available for normal clicks and text input.

@@ -96,7 +96,6 @@ struct EditorApp {
 
 // Panels (each lives in its own small file).
 void draw_top_bar(EditorApp &app);
-void draw_main_toolbar(EditorApp &app);
 void draw_scene_tree_panel(EditorApp &app);
 void draw_inspector_panel(EditorApp &app);
 void draw_contextual_inspector(EditorApp &app);

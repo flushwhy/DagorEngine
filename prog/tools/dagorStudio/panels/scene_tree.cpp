@@ -161,18 +161,13 @@ void draw_node(EditorApp &app, int id, int depth)
 void draw_scene_tree_panel(EditorApp &app)
 {
   ImGui::PushStyleColor(ImGuiCol_WindowBg, StudioTheme::tokens().panelBg);
-  ImGui::Begin("Outliner", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking);
+  ImGui::Begin("Outliner", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking);
   if (!app.rightRailOpen) {
     if (ImGui::Button("+", ImVec2(-1, 0))) app.rightRailOpen = true;
     ImGui::End();
     ImGui::PopStyleColor();
     return;
   }
-
-  StudioTheme::card_header("Outliner", "Scene hierarchy");
-  ImGui::SameLine(ImGui::GetWindowWidth() - 48.0f);
-  ImGui::TextDisabled("%zu", app.doc.nodes.size() > 0 ? app.doc.nodes.size() - 1 : 0);
-  ImGui::Spacing();
 
   bool hasFilter = app.outlinerFilter[0] != '\0';
   ImVec2 searchIcon = ImGui::GetCursorScreenPos();

@@ -495,10 +495,12 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
   } else {
     if (app.showGrid) {
     float gridX=std::floor(app.cam.target[0]/2)*2, gridZ=std::floor(app.cam.target[2]/2)*2;
-    for (int i=-30;i<=30;++i) for (int j=-30;j<30;j+=2) {
+    for (int i=-36;i<=36;++i) for (int j=-36;j<36;++j) {
       auto gridLine=[&](V a,V b) {
         float dx=(a[0]+b[0])*0.5f-app.cam.target[0], dz=(a[2]+b[2])*0.5f-app.cam.target[2];
-        float fade=std::clamp(1.0f-std::hypot(dx,dz)/34.0f,0.0f,1.0f);
+        float distance = std::hypot(dx, dz);
+        float fade = std::clamp(1.0f - distance / 42.0f, 0.0f, 1.0f);
+        fade = fade * fade * (3.0f - 2.0f * fade);
         if (app.cam.topDown) {
           bool major=(int)std::round(a[0])%5==0 && a[0]==b[0] ||
                      (int)std::round(a[2])%5==0 && a[2]==b[2];
@@ -508,14 +510,14 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
                         std::fabs(a[0] - b[0]) < 0.01f) ||
                        (std::fabs(a[2] - std::round(a[2] / 5.0f) * 5.0f) < 0.01f &&
                         std::fabs(a[2] - b[2]) < 0.01f);
-          float fadeStrength = fade * (0.35f + 0.65f * fade);
-          int alpha = (int)((major ? 158.0f : 88.0f) * fadeStrength);
-          dl->AddLine(project(a), project(b), IM_COL32(166,181,188,alpha),
-                      major ? 1.35f : 0.95f);
+          float fadeStrength = fade * (0.25f + 0.75f * fade);
+          int alpha = (int)((major ? 88.0f : 18.0f) * fadeStrength);
+          dl->AddLine(project(a), project(b), IM_COL32(174,192,204,alpha),
+                      major ? 1.1f : 0.65f);
         }
       };
-      gridLine({gridX+i,0,gridZ+j},{gridX+i,0,gridZ+j+2});
-      gridLine({gridX+j,0,gridZ+i},{gridX+j+2,0,gridZ+i});
+      gridLine({gridX+i,0,gridZ+j},{gridX+i,0,gridZ+j+1});
+      gridLine({gridX+j,0,gridZ+i},{gridX+j+1,0,gridZ+i});
     }
     }
     for (const Node &base:app.doc.nodes) {
@@ -566,8 +568,8 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
     }
   }
   if (!landscape) {
-    dl->AddLine(project({-100,0,0}), project({100,0,0}), IM_COL32(196,102,91,155), 2.0f);
-    dl->AddLine(project({0,0,-100}), project({0,0,100}), IM_COL32(105,155,205,155), 2.0f);
+    dl->AddLine(project({-8,0,0}), project({8,0,0}), IM_COL32(196,116,112,72), 1.25f);
+    dl->AddLine(project({0,0,-8}), project({0,0,8}), IM_COL32(112,158,205,72), 1.25f);
     // A single feathered footprint per eligible object, drawn over the floor.
     ImVec2 uv=ImGui::GetFontTexUvWhitePixel();
     for (const Node &base:app.doc.nodes) {
@@ -695,20 +697,7 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
         }
       }
     }
-    ImVec2 triad = {pos.x + 28.0f, pos.y + size.y - 30.0f};
-    const ImU32 axisColors[] = {IM_COL32(235,85,95,255), IM_COL32(100,220,120,255),
-                                IM_COL32(90,150,240,255)};
-    V axes[] = {{1,0,0},{0,1,0},{0,0,1}};
-    const char *axisNames[] = {"X", "Y", "Z"};
-    for (int axis = 0; axis < 3; ++axis) {
-      ImVec2 end = project(axes[axis]);
-      ImVec2 direction = {end.x - view.center.x, end.y - view.center.y};
-      float length = std::max(0.001f, std::hypot(direction.x, direction.y));
-      direction.x /= length; direction.y /= length;
-      ImVec2 tip = {triad.x + direction.x * 19.0f, triad.y + direction.y * 19.0f};
-      dl->AddLine(triad, tip, axisColors[axis], 2.0f);
-      dl->AddText({tip.x + 2.0f, tip.y - 7.0f}, axisColors[axis], axisNames[axis]);
-    }
+
   }
   if (landscape && (hovered || active)) {
     // Intersect the orthographic mouse ray with the sampled height surface.
@@ -845,8 +834,8 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
   dl->PopClipRect();
 
   // Camera-aligned orientation cube: the projected world axes rotate with the view.
-  ImVec2 cubeCenter(pos.x + size.x - 34.0f, pos.y + 36.0f);
-  const float cubeScale = 13.0f;
+  ImVec2 cubeCenter(pos.x + size.x - 43.0f, pos.y + 43.0f);
+  const float cubeScale = 19.0f;
   ImVec2 projectedOrigin = project({0, 0, 0});
   V axes[3] = {{1,0,0}, {0,1,0}, {0,0,1}};
   const ImU32 axisColors[] = {IM_COL32(224, 91, 98, 255),
@@ -863,12 +852,12 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
     projected[axis] = ImVec2(cubeCenter.x + dx / length * cubeScale,
                              cubeCenter.y + dy / length * cubeScale);
   }
-  dl->AddCircleFilled(cubeCenter, 19.0f, IM_COL32(15, 20, 27, 205), 24);
-  dl->AddCircle(cubeCenter, 19.0f, IM_COL32(111, 132, 154, 110), 24, 1.0f);
+  dl->AddCircleFilled(cubeCenter, 26.0f, IM_COL32(15, 20, 27, 218), 32);
+  dl->AddCircle(cubeCenter, 26.0f, IM_COL32(143, 166, 190, 145), 32, 1.0f);
   for (int axis = 0; axis < 3; ++axis) {
     ImVec2 end(projected[axis].x, projected[axis].y);
     dl->AddLine(cubeCenter, end, axisColors[axis], 2.6f);
-    dl->AddCircleFilled(end, 4.0f, axisColors[axis], 12);
+    dl->AddCircleFilled(end, 4.5f, axisColors[axis], 16);
     const char labels[] = {'X', 'Y', 'Z'};
     dl->AddText(ImVec2(end.x + 4.0f, end.y - 6.0f), axisColors[axis],
                 &labels[axis], &labels[axis] + 1);
@@ -916,8 +905,13 @@ void draw_viewport_toolbar(EditorApp &app)
                             "Scale selected objects"};
   TransformMode modes[] = {TransformMode::Select, TransformMode::Translate,
                            TransformMode::Rotate, TransformMode::Scale};
-  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.0f, 5.0f));
-  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(5.0f, 4.0f));
+  ImGui::SetNextWindowPos({app.viewportMin.x + 12.0f, app.viewportMin.y + 10.0f}, ImGuiCond_Always);
+  ImGui::SetNextWindowBgAlpha(0.78f);
+  ImGui::Begin("Viewport Tools", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+      ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f, 5.0f));
+  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(7.0f, 3.0f));
+  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.0f, 2.0f));
   for (int index = 0; index < 4; ++index) {
     bool active = app.transform == modes[index];
     if (active) {
@@ -930,13 +924,10 @@ void draw_viewport_toolbar(EditorApp &app)
     if (active) ImGui::PopStyleColor(3);
     if (index != 3) ImGui::SameLine();
   }
-  ImGui::PopStyleVar(2);
   ImGui::SameLine();
-  ImGui::Checkbox("Grid snap", &app.gridSnap);
+  ImGui::Checkbox("Snap", &app.gridSnap);
   ImGui::SameLine();
   ImGui::Checkbox("Grid", &app.showGrid);
-  ImGui::SameLine(ImGui::GetWindowWidth() - 470.0f);
-  ImGui::TextDisabled("View");
   ImGui::SameLine();
   const char *viewNames[] = {"Perspective", "Isometric", "Top", "Front", "Side"};
   int viewIndex = (int)app.cam.preset;
@@ -970,16 +961,16 @@ void draw_viewport_toolbar(EditorApp &app)
     }
     ImGui::EndCombo();
   }
+  ImGui::PopStyleVar(3);
+  ImGui::End();
 }
 
 void draw_viewport_panel(EditorApp &app)
 {
   ImGui::PushStyleColor(ImGuiCol_WindowBg, StudioTheme::tokens().panelBg);
-  ImGui::Begin("Viewport", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking);
-  StudioTheme::card_header("Viewport", "Scene workspace");
-  draw_viewport_toolbar(app);
-  ImGui::Separator();
+  ImGui::Begin("Viewport", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking);
   draw_viewport_canvas(app, false);
+  draw_viewport_toolbar(app);
   draw_viewport_context_inspector(app);
   ImGui::End();
   ImGui::PopStyleColor();
