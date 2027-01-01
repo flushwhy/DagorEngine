@@ -4,7 +4,7 @@
 
 void draw_landscape_panel(EditorApp &app)
 {
-  ImGui::Begin("Landscape", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking);
+  ImGui::Begin("Landscape", nullptr, ImGuiWindowFlags_NoCollapse);
   const char *brushes[] = {"Raise", "Lower", "Smooth", "Flatten", "Paint Layer"};
   int brush = (int)app.brush;
   ImGui::TextUnformatted("Brush");

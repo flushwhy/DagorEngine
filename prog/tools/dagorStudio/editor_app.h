@@ -34,6 +34,7 @@ struct EditorApp {
   bool showGrid = true;
   bool assetDrawerOpen = false;
   bool outputDrawerOpen = false;
+  bool layoutInitialized = false;
   bool perspectiveView = true;
   ShadingMode shading = ShadingMode::Lit;
   bool sceneDirty = false;

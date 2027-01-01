@@ -514,37 +514,57 @@ int run_editor(EditorApp &app, int argc, char **argv)
     ImVec2 area = mainViewport->WorkPos;
     ImVec2 areaSize = mainViewport->WorkSize;
     const float statusHeight = 30.0f;
-    const float cardGap = 8.0f;
-    const float drawerHeight = (app.assetDrawerOpen || app.outputDrawerOpen) ? 220.0f : 0.0f;
-    const float rightWidth = app.rightRailOpen ? 260.0f : 38.0f;
-    const float contentHeight = areaSize.y - statusHeight - drawerHeight - cardGap * 3.0f;
-    const float centerWidth = std::max(260.0f, areaSize.x - rightWidth - cardGap * 3.0f);
+    const ImVec2 dockspaceSize(areaSize.x, std::max(240.0f, areaSize.y - statusHeight - 8.0f));
 
-    ImGui::SetNextWindowPos({area.x + cardGap, area.y + cardGap});
-    ImGui::SetNextWindowSize({centerWidth, contentHeight});
+    ImGui::SetNextWindowPos(area, ImGuiCond_Always);
+    ImGui::SetNextWindowSize(dockspaceSize, ImGuiCond_Always);
+    ImGui::SetNextWindowViewport(mainViewport->ID);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::Begin("Studio Dockspace", nullptr, ImGuiWindowFlags_NoTitleBar |
+        ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+        ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus |
+        ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoBackground);
+    ImGui::PopStyleVar(3);
+    const ImGuiID dockspaceId = ImGui::GetID("StudioDockSpace");
+
+    if (!app.layoutInitialized && ImGui::DockBuilderGetNode(dockspaceId) == nullptr) {
+      ImGui::DockBuilderAddNode(dockspaceId, ImGuiDockNodeFlags_DockSpace);
+      ImGui::DockBuilderSetNodePos(dockspaceId, area);
+      ImGui::DockBuilderSetNodeSize(dockspaceId, dockspaceSize);
+
+      ImGuiID rightNode = 0;
+      ImGuiID centerNode = 0;
+      ImGui::DockBuilderSplitNode(dockspaceId, ImGuiDir_Right, 0.23f,
+          &rightNode, &centerNode);
+      ImGuiID drawerNode = 0;
+      ImGuiID mainNode = 0;
+      ImGui::DockBuilderSplitNode(centerNode, ImGuiDir_Down, 0.22f,
+          &drawerNode, &mainNode);
+      ImGui::DockBuilderDockWindow("Viewport", mainNode);
+      ImGui::DockBuilderDockWindow("Landscape", mainNode);
+      ImGui::DockBuilderDockWindow("Motion", mainNode);
+      ImGui::DockBuilderDockWindow("Outliner", rightNode);
+      ImGui::DockBuilderDockWindow("Asset Drawer", drawerNode);
+      ImGui::DockBuilderDockWindow("Output Log", drawerNode);
+      ImGui::DockBuilderFinish(dockspaceId);
+    }
+    app.layoutInitialized = true;
+    ImGui::DockSpace(dockspaceId, ImVec2(0.0f, 0.0f), ImGuiDockNodeFlags_None);
+    ImGui::End();
+
     if (app.workspace == Workspace::Scene) draw_viewport_panel(app);
     else if (app.workspace == Workspace::Landscape) draw_landscape_panel(app);
     else draw_animation_panel(app);
-
-    ImGui::SetNextWindowPos({area.x + cardGap * 2.0f + centerWidth, area.y + cardGap});
-    ImGui::SetNextWindowSize({rightWidth, contentHeight});
     draw_scene_tree_panel(app);
 
-    if (app.showInspectorFallback) {
-      ImGui::SetNextWindowPos({area.x + cardGap * 2.0f + centerWidth - 370.0f, area.y + cardGap * 2.0f});
-      ImGui::SetNextWindowSize({350.0f, std::min(520.0f, contentHeight - 20.0f)});
-      draw_inspector_panel(app);
-    }
+    if (app.showInspectorFallback) draw_inspector_panel(app);
+    if (app.assetDrawerOpen) draw_filesystem_panel(app);
+    if (app.outputDrawerOpen) draw_console_panel(app);
 
-    if (app.assetDrawerOpen || app.outputDrawerOpen) {
-      ImGui::SetNextWindowPos({area.x + cardGap, area.y + contentHeight + cardGap * 2.0f});
-      ImGui::SetNextWindowSize({areaSize.x - cardGap * 2.0f, drawerHeight});
-      if (app.assetDrawerOpen) draw_filesystem_panel(app);
-      else draw_console_panel(app);
-    }
-
-    ImGui::SetNextWindowPos({area.x + cardGap, area.y + areaSize.y - statusHeight - cardGap});
-    ImGui::SetNextWindowSize({areaSize.x - cardGap * 2.0f, statusHeight});
+    ImGui::SetNextWindowPos({area.x + 8.0f, area.y + areaSize.y - statusHeight - 8.0f});
+    ImGui::SetNextWindowSize({areaSize.x - 16.0f, statusHeight});
     ImGui::Begin("Status Bar", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
         ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings);
     if (StudioTheme::pill_tab("Asset Drawer", app.assetDrawerOpen)) {

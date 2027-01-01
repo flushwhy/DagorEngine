@@ -6,7 +6,7 @@
 
 void draw_animation_panel(EditorApp &app)
 {
-  ImGui::Begin("Motion", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking);
+  ImGui::Begin("Motion", nullptr, ImGuiWindowFlags_NoCollapse);
   app.animationPreview = true;
   draw_viewport_toolbar(app);
   ImGui::Separator();

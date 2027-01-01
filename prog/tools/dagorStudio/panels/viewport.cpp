@@ -872,15 +872,18 @@ void draw_viewport_context_inspector(EditorApp &app)
       ? app.contextPosition : ImVec2(app.contextAnchor.x + 14.0f, app.contextAnchor.y + 14.0f);
   ImVec2 position = clamp_popup_position(desired, app.contextSize,
                                          app.viewportMin, app.viewportMax);
-  ImGui::SetNextWindowPos(position, ImGuiCond_Always);
+  if (!app.contextInspectorPinned)
+    ImGui::SetNextWindowPos(position, ImGuiCond_Always);
+  else if (!app.contextPositionInitialized)
+    ImGui::SetNextWindowPos(position, ImGuiCond_FirstUseEver);
   float maxWidth = std::max(220.0f, app.viewportMax.x - app.viewportMin.x - 12.0f);
   float maxHeight = std::max(180.0f, app.viewportMax.y - app.viewportMin.y - 12.0f);
   ImGui::SetNextWindowSizeConstraints({std::min(280.0f, maxWidth), 160.0f},
                                       {std::min(420.0f, maxWidth), maxHeight});
 
-  ImGuiWindowFlags flags = ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings |
-      ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse;
-  if (!app.contextInspectorPinned) flags |= ImGuiWindowFlags_NoMove;
+  ImGuiWindowFlags flags = ImGuiWindowFlags_NoCollapse;
+  if (!app.contextInspectorPinned) flags |= ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove |
+      ImGuiWindowFlags_NoResize;
   if (ImGui::Begin("Context Inspector", nullptr, flags)) {
     bool pinned = app.contextInspectorPinned;
     if (ImGui::Checkbox("Pin", &pinned)) {
@@ -908,7 +911,7 @@ void draw_viewport_toolbar(EditorApp &app)
   ImGui::SetNextWindowPos({app.viewportMin.x + 12.0f, app.viewportMin.y + 10.0f}, ImGuiCond_Always);
   ImGui::SetNextWindowBgAlpha(0.78f);
   ImGui::Begin("Viewport Tools", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
-      ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking);
+      ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f, 5.0f));
   ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(7.0f, 3.0f));
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.0f, 2.0f));
@@ -968,7 +971,7 @@ void draw_viewport_toolbar(EditorApp &app)
 void draw_viewport_panel(EditorApp &app)
 {
   ImGui::PushStyleColor(ImGuiCol_WindowBg, StudioTheme::tokens().panelBg);
-  ImGui::Begin("Viewport", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking);
+  ImGui::Begin("Viewport", nullptr, ImGuiWindowFlags_NoCollapse);
   draw_viewport_canvas(app, false);
   draw_viewport_toolbar(app);
   draw_viewport_context_inspector(app);

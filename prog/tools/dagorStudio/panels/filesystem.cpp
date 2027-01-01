@@ -12,7 +12,7 @@
 void draw_filesystem_panel(EditorApp &app)
 {
   ImGui::PushStyleColor(ImGuiCol_WindowBg, StudioTheme::tokens().panelBg);
-  ImGui::Begin("Asset Drawer", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking);
+  ImGui::Begin("Asset Drawer", nullptr, ImGuiWindowFlags_NoCollapse);
   StudioTheme::card_header("Asset Drawer", "Project files");
   namespace fs = std::filesystem;
 

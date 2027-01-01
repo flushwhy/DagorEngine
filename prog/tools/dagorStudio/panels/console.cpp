@@ -4,7 +4,7 @@
 void draw_console_panel(EditorApp &app)
 {
   ImGui::PushStyleColor(ImGuiCol_WindowBg, StudioTheme::tokens().panelBg);
-  ImGui::Begin("Output Log", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking);
+  ImGui::Begin("Output Log", nullptr, ImGuiWindowFlags_NoCollapse);
   StudioTheme::card_header("Output Log", "Diagnostics and activity");
   static bool autoScroll = true;
   ImGui::Checkbox("Auto-scroll", &autoScroll);
