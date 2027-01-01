@@ -41,8 +41,9 @@ void draw_top_bar(EditorApp &app)
   }
   if (ImGui::BeginMenu("Help")) {
     ImGui::TextDisabled("Fleeb Studio");
-    ImGui::TextDisabled("RMB drag: look   RMB + WASD/QE: fly");
-    ImGui::TextDisabled("MMB drag: orbit   Shift+MMB: pan   Wheel: zoom");
+    ImGui::TextDisabled("RMB drag: orbit   RMB + WASD/QE: fly");
+    ImGui::TextDisabled("Alt+LMB: orbit   Shift+Alt+LMB / MMB: pan");
+    ImGui::TextDisabled("Alt+RMB / trackpad scroll: zoom   WASD/QE: fly");
     ImGui::EndMenu();
   }
 

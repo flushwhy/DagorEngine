@@ -770,9 +770,66 @@ int editor_self_test()
   fs::remove(tmp.string() + ".height.json");
 
   check(box_outer_edge_count() == 12);
-  check(camera_input_allowed(true, true));
-  check(!camera_input_allowed(true, false));
-  check(!camera_input_allowed(false, true));
+  // Simulate the ImGui item state from a live frame. WantCaptureMouse is
+  // deliberately not a blocker for a hovered viewport canvas.
+  CameraInputState input;
+  input.canvasHovered = true;
+  input.rightDown = true;
+  input.wantCaptureMouse = true;
+  CameraInputActions actions = camera_input_actions(input);
+  check(actions.canvasInput && actions.orbit);
+  auto liveOrbit = camera_orbit_delta(0.7f, 0.55f, 18.0f, -9.0f);
+  check(liveOrbit[0] != 0.7f && liveOrbit[1] != 0.55f);
+
+  input = {};
+  input.viewportFocused = true;
+  actions = camera_input_actions(input);
+  check(actions.keyboardInput);
+  auto liveFly = camera_fly_delta(0.7f, 0.55f, 8.0f, 1.0f, 0.0f, 0.0f, 0.1f, false);
+  float movedDistance = 0.0f;
+  if (actions.keyboardInput)
+    movedDistance = std::fabs(liveFly[0]) + std::fabs(liveFly[1]) + std::fabs(liveFly[2]);
+  check(movedDistance > 0.0f);
+  input.rightDown = true;
+  actions = camera_input_actions(input);
+  check(actions.fly);
+
+  input.wantTextInput = true;
+  actions = camera_input_actions(input);
+  check(!actions.keyboardInput && !actions.fly);
+  input = {};
+  input.otherWindowHovered = true; // Outliner is above the viewport canvas.
+  input.rightDown = true;
+  actions = camera_input_actions(input);
+  check(!actions.canvasInput && !actions.orbit && !actions.pan);
+  input.otherWindowHovered = true; // Same rule for the pinned Inspector.
+  input.canvasActive = true;
+  actions = camera_input_actions(input);
+  check(!actions.canvasInput && !actions.orbit);
+
+  input = {};
+  input.canvasHovered = true;
+  input.leftDown = true;
+  input.altDown = true;
+  actions = camera_input_actions(input);
+  check(actions.orbit && !actions.pan);
+  input.shiftDown = true;
+  actions = camera_input_actions(input);
+  check(actions.pan && !actions.orbit);
+  input = {};
+  input.canvasHovered = true;
+  input.middleDown = true;
+  actions = camera_input_actions(input);
+  check(actions.pan);
+  input = {};
+  input.canvasHovered = true;
+  input.rightDown = true;
+  input.altDown = true;
+  actions = camera_input_actions(input);
+  check(actions.zoomDrag && !actions.orbit);
+  input.hasWheel = true;
+  actions = camera_input_actions(input);
+  check(actions.wheelZoom);
   auto orbit = camera_orbit_delta(0.5f, 0.5f, 10.0f, 10.0f);
   check(std::fabs(orbit[0] - 0.42f) < 0.001f &&
         std::fabs(orbit[1] - 0.56f) < 0.001f);

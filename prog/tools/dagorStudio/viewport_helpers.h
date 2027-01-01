@@ -87,9 +87,50 @@ inline constexpr int box_outer_edge_count()
   return static_cast<int>(box_outer_edge_indices.size());
 }
 
-inline bool camera_input_allowed(bool canvasHovered, bool viewportWindowHovered)
+struct CameraInputState {
+  bool canvasHovered = false;
+  bool canvasActive = false;
+  bool viewportFocused = false;
+  bool otherWindowHovered = false;
+  bool wantTextInput = false;
+  bool wantCaptureMouse = false; // Deliberately ignored for the active viewport canvas.
+  bool leftDown = false;
+  bool rightDown = false;
+  bool middleDown = false;
+  bool altDown = false;
+  bool shiftDown = false;
+  bool hasWheel = false;
+};
+
+struct CameraInputActions {
+  bool canvasInput = false;
+  bool keyboardInput = false;
+  bool orbit = false;
+  bool pan = false;
+  bool zoomDrag = false;
+  bool fly = false;
+  bool wheelZoom = false;
+};
+
+// Canvas hover/active is the authority for pointer input. Do not consult
+// WantCaptureMouse here: ImGui correctly sets it while the canvas is hovered.
+inline CameraInputActions camera_input_actions(const CameraInputState &state)
 {
-  return canvasHovered && viewportWindowHovered;
+  CameraInputActions actions;
+  actions.canvasInput = (state.canvasHovered || state.canvasActive) &&
+                        !state.otherWindowHovered;
+  actions.keyboardInput = (state.canvasHovered || state.viewportFocused) &&
+                          !state.wantTextInput && !state.otherWindowHovered;
+  actions.orbit = actions.canvasInput && state.rightDown && !state.altDown;
+  actions.pan = actions.canvasInput && (state.middleDown ||
+      (state.leftDown && state.altDown && state.shiftDown));
+  actions.zoomDrag = actions.canvasInput && state.rightDown && state.altDown;
+  actions.fly = actions.keyboardInput && state.rightDown && !state.altDown;
+  actions.wheelZoom = actions.canvasInput && state.hasWheel;
+  if (actions.canvasInput && state.leftDown && state.altDown && !state.shiftDown &&
+      !state.rightDown)
+    actions.orbit = true;
+  return actions;
 }
 
 inline std::array<float, 2> camera_orbit_delta(float yaw, float pitch,

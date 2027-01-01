@@ -391,19 +391,43 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
   if (size.x < 20 || size.y < 20) return;
   app.viewportMin = pos;
   app.viewportMax = {pos.x + size.x, pos.y + size.y};
-  ImGui::InvisibleButton("viewport_canvas",size,ImGuiButtonFlags_MouseButtonLeft|ImGuiButtonFlags_MouseButtonRight|ImGuiButtonFlags_MouseButtonMiddle);
-  bool hovered=ImGui::IsItemHovered(), active=ImGui::IsItemActive();
-  bool cameraHovered = camera_input_allowed(hovered, ImGui::IsWindowHovered());
-  ImVec2 mouse=ImGui::GetMousePos();
-  bool looking = cameraHovered && ImGui::IsMouseDown(ImGuiMouseButton_Right);
-  if (!app.cam.topDown && looking && ImGui::IsMouseDragging(ImGuiMouseButton_Right)) {
-    ImVec2 drag = ImGui::GetMouseDragDelta(ImGuiMouseButton_Right);
+  // The canvas is an explicit hit target. ImGui's WantCaptureMouse is expected
+  // to be true here; this item owns camera gestures, not the floating window.
+  ImGui::SetNextItemAllowOverlap();
+  ImGui::InvisibleButton("viewport_canvas", size,
+      ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight |
+      ImGuiButtonFlags_MouseButtonMiddle);
+  bool hovered = ImGui::IsItemHovered();
+  bool active = ImGui::IsItemActive();
+  ImGuiIO &io = ImGui::GetIO();
+  bool otherWindowHovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow) &&
+                            !ImGui::IsWindowHovered();
+  CameraInputState input;
+  input.canvasHovered = hovered;
+  input.canvasActive = active;
+  input.viewportFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+  input.otherWindowHovered = otherWindowHovered;
+  input.wantTextInput = io.WantTextInput;
+  input.wantCaptureMouse = io.WantCaptureMouse;
+  input.leftDown = ImGui::IsMouseDown(ImGuiMouseButton_Left);
+  input.rightDown = ImGui::IsMouseDown(ImGuiMouseButton_Right);
+  input.middleDown = ImGui::IsMouseDown(ImGuiMouseButton_Middle);
+  input.altDown = io.KeyAlt;
+  input.shiftDown = io.KeyShift;
+  input.hasWheel = io.MouseWheel != 0.0f;
+  CameraInputActions actions = camera_input_actions(input);
+
+  ImVec2 mouse = ImGui::GetMousePos();
+  if (!app.cam.topDown && actions.orbit &&
+      (ImGui::IsMouseDragging(ImGuiMouseButton_Right) ||
+       (input.leftDown && input.altDown && ImGui::IsMouseDragging(ImGuiMouseButton_Left)))) {
+    ImVec2 drag = io.MouseDelta;
     auto orbit = camera_orbit_delta(app.cam.yaw, app.cam.pitch, drag.x, drag.y);
     app.cam.yaw = orbit[0];
     app.cam.pitch = orbit[1];
-    ImGui::ResetMouseDragDelta(ImGuiMouseButton_Right);
   }
-  if (looking) {
+
+  if (actions.fly) {
     float forward = (ImGui::IsKeyDown(ImGuiKey_W) ? 1.0f : 0.0f) -
                     (ImGui::IsKeyDown(ImGuiKey_S) ? 1.0f : 0.0f);
     float right = (ImGui::IsKeyDown(ImGuiKey_D) ? 1.0f : 0.0f) -
@@ -411,28 +435,38 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
     float vertical = (ImGui::IsKeyDown(ImGuiKey_E) ? 1.0f : 0.0f) -
                      (ImGui::IsKeyDown(ImGuiKey_Q) ? 1.0f : 0.0f);
     auto movement = camera_fly_delta(app.cam.yaw, app.cam.pitch, app.cam.flySpeed,
-        forward, right, vertical, ImGui::GetIO().DeltaTime, ImGui::GetIO().KeyShift);
+        forward, right, vertical, io.DeltaTime, io.KeyShift);
+    for (int axis = 0; axis < 3; ++axis) app.cam.target[axis] += movement[axis];
+  } else if (actions.keyboardInput && !input.rightDown) {
+    float forward = (ImGui::IsKeyDown(ImGuiKey_W) ? 1.0f : 0.0f) -
+                    (ImGui::IsKeyDown(ImGuiKey_S) ? 1.0f : 0.0f);
+    float right = (ImGui::IsKeyDown(ImGuiKey_D) ? 1.0f : 0.0f) -
+                  (ImGui::IsKeyDown(ImGuiKey_A) ? 1.0f : 0.0f);
+    float vertical = (ImGui::IsKeyDown(ImGuiKey_E) ? 1.0f : 0.0f) -
+                     (ImGui::IsKeyDown(ImGuiKey_Q) ? 1.0f : 0.0f);
+    auto movement = camera_fly_delta(app.cam.yaw, app.cam.pitch, app.cam.flySpeed,
+        forward, right, vertical, io.DeltaTime, io.KeyShift);
     for (int axis = 0; axis < 3; ++axis) app.cam.target[axis] += movement[axis];
   }
-  if (cameraHovered && ImGui::IsMouseDragging(ImGuiMouseButton_Middle)) {
-    ImVec2 drag = ImGui::GetMouseDragDelta(ImGuiMouseButton_Middle);
-    if (ImGui::GetIO().KeyShift) {
-      float halfFov = app.cam.fov * pi / 360.0f;
-      float focalLength = size.y / (2.0f * std::tan(halfFov));
-      float unitsPerPixel = app.cam.dist / focalLength;
-      auto movement = camera_pan_delta(app.cam.yaw, app.cam.pitch, unitsPerPixel,
-                                       drag.x, drag.y);
-      for (int axis = 0; axis < 3; ++axis) app.cam.target[axis] += movement[axis];
-    } else {
-      auto orbit = camera_orbit_delta(app.cam.yaw, app.cam.pitch, drag.x, drag.y);
-      app.cam.yaw = orbit[0];
-      app.cam.pitch = orbit[1];
-    }
-    ImGui::ResetMouseDragDelta(ImGuiMouseButton_Middle);
+
+  if (actions.pan && (ImGui::IsMouseDragging(ImGuiMouseButton_Middle) ||
+      (input.leftDown && input.altDown && input.shiftDown &&
+       ImGui::IsMouseDragging(ImGuiMouseButton_Left)))) {
+    ImVec2 drag = io.MouseDelta;
+    float halfFov = app.cam.fov * pi / 360.0f;
+    float focalLength = size.y / (2.0f * std::tan(halfFov));
+    float unitsPerPixel = app.cam.dist / focalLength;
+    auto movement = camera_pan_delta(app.cam.yaw, app.cam.pitch, unitsPerPixel,
+                                     drag.x, drag.y);
+    for (int axis = 0; axis < 3; ++axis) app.cam.target[axis] += movement[axis];
   }
-  if (cameraHovered && ImGui::GetIO().MouseWheel != 0.0f) {
-    // Keep the orbit pivot fixed while zooming; perspective depth handles the scale.
-    app.cam.dist = camera_zoom_distance(app.cam.dist, ImGui::GetIO().MouseWheel);
+
+  if (actions.zoomDrag && ImGui::IsMouseDragging(ImGuiMouseButton_Right)) {
+    ImVec2 drag = io.MouseDelta;
+    app.cam.dist = camera_zoom_distance(app.cam.dist, -drag.y * 0.08f);
+  }
+  if (actions.wheelZoom) {
+    app.cam.dist = camera_zoom_distance(app.cam.dist, io.MouseWheel);
   }
   float fovScale = 53.0f / std::max(20.0f, app.cam.fov);
   float viewScale=app.cam.topDown

@@ -75,16 +75,21 @@ entries use compact type-colored tiles for common asset families.
 
 ## Viewport camera controls
 
-Use these controls while the pointer is over the viewport:
+Camera input belongs to the 3D canvas, even though ImGui captures the mouse
+for the floating Viewport window. Text fields and other panels keep their own
+input. Click the canvas to focus it for keyboard flight.
 
-- **RMB drag** — look around.
+- **RMB drag** — orbit / look around.
 - **Hold RMB + W/A/S/D** — fly forward, left, back, and right.
 - **Hold RMB + Q/E** — fly down and up.
+- **W/A/S/D + Q/E** — fly while the viewport is focused.
+- **Alt + LMB drag** — orbit with a trackpad-friendly gesture.
+- **Shift + Alt + LMB drag** — pan without a middle mouse button.
+- **MMB drag** — pan.
+- **Alt + RMB drag** — zoom in or out.
+- **Scroll wheel / two-finger trackpad scroll** — zoom in or out.
 - **Shift** — move faster while flying.
-- **MMB drag** — orbit around the scene.
-- **Shift + MMB drag** — pan the view.
-- **Scroll wheel** — zoom in or out.
 
 Adjust **Fly speed** in the floating viewport tool strip to change movement
-speed. Camera input stays inside the viewport, so the floating Inspector and Outliner remain
-available for normal clicks and text input.
+speed. Camera keys stop while a text field is active and pointer gestures do
+not leak into the Outliner or pinned Inspector.
