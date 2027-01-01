@@ -1,7 +1,7 @@
-Getting Started with Dagor
-===============================================
+Getting Started with Fleeb Engine
+==================================
 
-How to set up and start developing with the Dagor Engine.
+Set up the tools, build Fleeb Studio, and run its self-tests.
 
 .. toctree::
    :maxdepth: 1
@@ -12,5 +12,3 @@ How to set up and start developing with the Dagor Engine.
    directory_structure.md
    how_to_contribute.md
    license.md
-
-
