@@ -173,7 +173,7 @@ void draw_node(EditorApp &app, int id, int depth)
 void draw_scene_tree_panel(EditorApp &app)
 {
   ImGui::PushStyleColor(ImGuiCol_WindowBg, StudioTheme::tokens().panelBg);
-  ImGui::Begin("Outliner", nullptr, ImGuiWindowFlags_NoCollapse);
+  ImGui::Begin("Outliner", nullptr, main_panel_window_flags(app.layoutUnlocked));
   if (!app.rightRailOpen) {
     if (ImGui::Button("+", ImVec2(-1, 0))) app.rightRailOpen = true;
     ImGui::End();

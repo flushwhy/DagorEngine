@@ -1,10 +1,11 @@
 #include "editor_app.h"
+#include "viewport_helpers.h"
 #include "ui_theme.h"
 #include <algorithm>
 
 void draw_landscape_panel(EditorApp &app)
 {
-  ImGui::Begin("Landscape", nullptr, ImGuiWindowFlags_NoCollapse);
+  ImGui::Begin("Landscape", nullptr, main_panel_window_flags(app.layoutUnlocked));
   const char *brushes[] = {"Raise", "Lower", "Smooth", "Flatten", "Paint Layer"};
   int brush = (int)app.brush;
   ImGui::TextUnformatted("Brush");

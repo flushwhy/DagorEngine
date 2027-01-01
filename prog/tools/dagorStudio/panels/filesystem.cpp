@@ -1,4 +1,5 @@
 #include "editor_app.h"
+#include "viewport_helpers.h"
 #include "ui_theme.h"
 
 #include <algorithm>
@@ -12,7 +13,7 @@
 void draw_filesystem_panel(EditorApp &app)
 {
   ImGui::PushStyleColor(ImGuiCol_WindowBg, StudioTheme::tokens().panelBg);
-  ImGui::Begin("Asset Drawer", nullptr, ImGuiWindowFlags_NoCollapse);
+  ImGui::Begin("Asset Drawer", nullptr, main_panel_window_flags(app.layoutUnlocked));
   StudioTheme::card_header("Asset Drawer", "Project files");
   namespace fs = std::filesystem;
 

@@ -10,6 +10,7 @@
 
 namespace {
 using V = std::array<float, 3>;
+bool viewportGizmoDragActive = false;
 constexpr float pi = 3.14159265358979323846f;
 struct View {
   ImVec2 center;
@@ -260,6 +261,7 @@ int draw_gizmo(ImDrawList *dl, Project project, V origin, TransformMode mode, Im
   auto add=[](V a,V b,float f) { return V{a[0]+b[0]*f,a[1]+b[1]*f,a[2]+b[2]*f}; };
   int hit=-1;
   float nearest=9;
+  std::array<float, 3> axisDistances{100000.0f, 100000.0f, 100000.0f};
   for (int axis=0;axis<3;++axis) {
     if (mode==TransformMode::Rotate) {
       ImVec2 prev{};
@@ -297,6 +299,7 @@ int draw_gizmo(ImDrawList *dl, Project project, V origin, TransformMode mode, Im
       if (mode!=TransformMode::Rotate &&
           std::hypot(mouse.x-line.a.x,mouse.y-line.a.y)<10) continue;
       float d=segment_distance(mouse,line.a,line.b);
+      axisDistances[axis] = std::min(axisDistances[axis], d);
       if (d<nearest) {
         nearest=d; hit=axis;
         if (mode==TransformMode::Rotate) {
@@ -309,6 +312,7 @@ int draw_gizmo(ImDrawList *dl, Project project, V origin, TransformMode mode, Im
       }
     }
   }
+  hit = gizmo_hit_axis(axisDistances, 9.0f);
   for (int axis=0;axis<3;++axis) {
     bool lit=axis==active || (active<0 && axis==hit);
     ImU32 col=lit?IM_COL32(255,225,125,255):colors[axis];
@@ -400,6 +404,7 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
   bool hovered = ImGui::IsItemHovered();
   bool active = ImGui::IsItemActive();
   ImGuiIO &io = ImGui::GetIO();
+  if (!io.MouseDown[ImGuiMouseButton_Left]) viewportGizmoDragActive = false;
   bool otherWindowHovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow) &&
                             !ImGui::IsWindowHovered();
   CameraInputState input;
@@ -416,6 +421,10 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
   input.shiftDown = io.KeyShift;
   input.hasWheel = io.MouseWheel != 0.0f;
   CameraInputActions actions = camera_input_actions(input);
+  if (gizmo_drag_blocks_camera(viewportGizmoDragActive)) {
+    actions.orbit = actions.pan = actions.zoomDrag = actions.wheelZoom = false;
+    actions.keyboardInput = actions.fly = false;
+  }
 
   ImVec2 mouse = ImGui::GetMousePos();
   if (!app.cam.topDown && actions.orbit &&
@@ -778,6 +787,7 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
       ImVec2 start{};
       ImVec2 direction{};
       V initial{};
+      bool snapshotTaken = false;
     };
     static Drag drag;
     Node *selected = app.doc.find(app.selected);
@@ -794,11 +804,11 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
     if (!drag.active && hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
         !io.KeyAlt && !io.KeyShift) {
       if (axis >= 0 && showGizmo) {
-        app.snapshot();
         const float *values = app.transform == TransformMode::Translate ? selected->pos :
           app.transform == TransformMode::Rotate ? selected->rot : selected->scale;
         std::copy(values, values + 3, drag.initial.begin());
-        drag = {true, selected->id, axis, app.transform, mouse, direction, drag.initial};
+        drag = {true, selected->id, axis, app.transform, mouse, direction, drag.initial, false};
+        viewportGizmoDragActive = true;
       } else {
         float bestDepth = -1e30f;
         int picked = 0;
@@ -853,21 +863,24 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
       if (object) {
         float deltaX = mouse.x - drag.start.x;
         float deltaY = mouse.y - drag.start.y;
-        V value = drag.initial;
         float denominator = std::max(0.0001f,
             drag.direction.x * drag.direction.x + drag.direction.y * drag.direction.y);
         float amount = (deltaX * drag.direction.x + deltaY * drag.direction.y) / denominator;
+        if (std::fabs(amount) > 0.0001f && !drag.snapshotTaken) {
+          app.snapshot();
+          drag.snapshotTaken = true;
+        }
         if (drag.mode == TransformMode::Rotate) amount *= 0.8f;
         if (drag.mode == TransformMode::Scale) amount *= 0.5f;
-        value[drag.axis] += amount;
-        if (drag.mode == TransformMode::Scale)
-          value[drag.axis] = std::max(0.01f, value[drag.axis]);
+        std::array<float, 3> value = apply_gizmo_axis_drag(drag.initial, drag.axis,
+            amount, drag.mode, app.gridSnap, app.gridStep);
         float *target = drag.mode == TransformMode::Translate ? object->pos :
           drag.mode == TransformMode::Rotate ? object->rot : object->scale;
         std::copy(value.begin(), value.end(), target);
       }
     } else {
       drag.active = false;
+      viewportGizmoDragActive = false;
     }
   }
   dl->PopClipRect();
@@ -1062,7 +1075,7 @@ void draw_viewport_toolbar(EditorApp &app)
 void draw_viewport_panel(EditorApp &app)
 {
   ImGui::PushStyleColor(ImGuiCol_WindowBg, StudioTheme::tokens().panelBg);
-  ImGui::Begin("Viewport", nullptr, ImGuiWindowFlags_NoCollapse);
+  ImGui::Begin("Viewport", nullptr, main_panel_window_flags(app.layoutUnlocked));
   draw_viewport_canvas(app, false);
   draw_viewport_toolbar(app);
   draw_viewport_context_inspector(app);

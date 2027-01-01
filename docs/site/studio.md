@@ -105,3 +105,17 @@ modifiers keep their camera gesture meaning and do not open a popover.
 
 Unpinned popovers close with Esc, a close button, or a click outside. Pin the
 Inspector to keep it open as a separate movable window.
+
+
+## Editor layout and transform gizmos
+
+The main Viewport, Outliner, top menu, and bottom bar stay anchored to the
+editor window by default. Drag the slim divider to change the Viewport /
+Outliner split, or adjust the drawer divider when Asset Drawer or Output Log
+is open. Choose **View → Unlock Layout** only when you want freely movable
+panels. Contextual Inspector popovers remain independently movable when pinned.
+
+Select an object and choose **Move**, **Rotate**, or **Scale** in the viewport
+tool strip. Drag the red X, green Y, or blue Z handle to edit that axis. Move
+respects Grid snap; Scale keeps every axis above its minimum size. Each drag is
+one Undo step and marks the scene as unsaved.

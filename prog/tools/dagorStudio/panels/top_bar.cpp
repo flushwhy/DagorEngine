@@ -37,6 +37,8 @@ void draw_top_bar(EditorApp &app)
   }
   if (ImGui::BeginMenu("View")) {
     ImGui::MenuItem("Inspector fallback", nullptr, &app.showInspectorFallback);
+    ImGui::Separator();
+    ImGui::MenuItem("Unlock Layout", nullptr, &app.layoutUnlocked);
     ImGui::EndMenu();
   }
   if (ImGui::BeginMenu("Help")) {

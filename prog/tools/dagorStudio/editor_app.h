@@ -34,6 +34,9 @@ struct EditorApp {
   bool showGrid = true;
   bool assetDrawerOpen = false;
   bool outputDrawerOpen = false;
+  bool layoutUnlocked = false;
+  float rightPanelWidth = 300.0f;
+  float drawerPanelHeight = 190.0f;
   bool perspectiveView = true;
   ShadingMode shading = ShadingMode::Lit;
   bool sceneDirty = false;

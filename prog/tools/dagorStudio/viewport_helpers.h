@@ -19,6 +19,35 @@ inline ImVec2 project_viewport_point(ImVec2 center, float scale, float cosYaw,
 }
 
 
+
+inline ImGuiWindowFlags main_panel_window_flags(bool unlocked)
+{
+  if (unlocked) return ImGuiWindowFlags_NoCollapse;
+  return ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
+         ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoBringToFrontOnFocus;
+}
+inline bool gizmo_drag_blocks_camera(bool active) { return active; }
+inline int gizmo_hit_axis(const std::array<float, 3> &distances, float threshold)
+{
+  int axis = -1;
+  float nearest = threshold;
+  for (int i = 0; i < 3; ++i) if (distances[i] < nearest) { nearest = distances[i]; axis = i; }
+  return axis;
+}
+inline std::array<float, 3> apply_gizmo_axis_drag(std::array<float, 3> value,
+    int axis, float amount, TransformMode mode, bool gridSnap, float gridStep)
+{
+  if (axis < 0 || axis > 2) return value;
+  if (mode == TransformMode::Rotate) value[axis] += amount;
+  else if (mode == TransformMode::Scale) value[axis] = std::max(0.06f, value[axis] + amount);
+  else {
+    value[axis] += amount;
+    if (gridSnap) { float step = std::max(0.001f, gridStep); value[axis] = std::round(value[axis] / step) * step; }
+  }
+  return value;
+}
+inline bool gizmo_drag_commits(bool wasActive, bool isActive) { return wasActive && !isActive; }
+
 enum class DoubleClickTarget { None, Inspector, QuickContext };
 
 inline DoubleClickTarget double_click_target(bool doubleClicked, bool objectHit,

@@ -414,6 +414,39 @@ static void render_draw_data(ImDrawData *dd)
   }
 }
 
+static void draw_layout_splitters(EditorApp &app, ImVec2 area, float centerWidth,
+                                 float mainHeight, float gap, bool drawerVisible)
+{
+  if (app.layoutUnlocked) return;
+  ImGuiIO &io = ImGui::GetIO();
+  ImGui::SetNextWindowPos({area.x + gap + centerWidth + gap * 0.5f - 3.0f,
+                           area.y + gap});
+  ImGui::SetNextWindowSize({6.0f, mainHeight});
+  ImGui::Begin("##viewport_outliner_splitter", nullptr,
+      ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
+      ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus |
+      ImGuiWindowFlags_NoFocusOnAppearing);
+  ImGui::SetNextItemAllowOverlap();
+  ImGui::InvisibleButton("##vertical_split", {6.0f, mainHeight});
+  bool verticalActive = ImGui::IsItemActive();
+  if (verticalActive) app.rightPanelWidth = std::clamp(app.rightPanelWidth - io.MouseDelta.x, 220.0f, 440.0f);
+  ImGui::End();
+
+  if (drawerVisible) {
+    float y = area.y + gap + mainHeight + gap * 0.5f;
+    ImGui::SetNextWindowPos({area.x + gap, y - 3.0f});
+    ImGui::SetNextWindowSize({centerWidth, 6.0f});
+    ImGui::Begin("##drawer_height_splitter", nullptr,
+        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
+        ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus |
+        ImGuiWindowFlags_NoFocusOnAppearing);
+    ImGui::InvisibleButton("##horizontal_split", {centerWidth, 6.0f});
+    if (ImGui::IsItemActive()) app.drawerPanelHeight = std::clamp(
+        app.drawerPanelHeight - io.MouseDelta.y, 120.0f, 420.0f);
+    ImGui::End();
+  }
+}
+
 static void handle_shortcuts(EditorApp &app)
 {
   if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_N)) {
@@ -518,30 +551,35 @@ int run_editor(EditorApp &app, int argc, char **argv)
     const float statusHeight = 30.0f;
     const float gap = 8.0f;
     const float workHeight = areaSize.y - statusHeight - gap * 3.0f;
-    const float rightWidth = std::clamp(areaSize.x * 0.23f, 250.0f, 360.0f);
+    const float rightWidth = app.layoutUnlocked
+        ? std::clamp(areaSize.x * 0.23f, 250.0f, 360.0f)
+        : std::clamp(app.rightPanelWidth, 220.0f, 440.0f);
     const float centerWidth = areaSize.x - rightWidth - gap * 3.0f;
     const bool drawerVisible = app.assetDrawerOpen || app.outputDrawerOpen;
-    const float drawerHeight = drawerVisible ? std::max(150.0f, workHeight * 0.23f) : 0.0f;
+    const float drawerHeight = drawerVisible ? (app.layoutUnlocked
+        ? std::max(150.0f, workHeight * 0.23f)
+        : std::clamp(app.drawerPanelHeight, 120.0f, 420.0f)) : 0.0f;
     const float mainHeight = workHeight - drawerHeight - (drawerVisible ? gap : 0.0f);
 
-    // Each workspace panel is a normal ImGui window. First-use geometry gives
-    // a tidy starting layout; ImGui saves later moves and resizes in imgui.ini.
+    // The default editor frame is anchored; explicit splitters adjust only its proportions.
+    ImGuiCond layoutCondition = app.layoutUnlocked ? ImGuiCond_FirstUseEver : ImGuiCond_Always;
     if (app.workspace == Workspace::Scene) {
-      ImGui::SetNextWindowPos({area.x + gap, area.y + gap}, ImGuiCond_FirstUseEver);
-      ImGui::SetNextWindowSize({centerWidth, mainHeight}, ImGuiCond_FirstUseEver);
+      ImGui::SetNextWindowPos({area.x + gap, area.y + gap}, layoutCondition);
+      ImGui::SetNextWindowSize({centerWidth, mainHeight}, layoutCondition);
       draw_viewport_panel(app);
     } else if (app.workspace == Workspace::Landscape) {
-      ImGui::SetNextWindowPos({area.x + gap, area.y + gap}, ImGuiCond_FirstUseEver);
-      ImGui::SetNextWindowSize({centerWidth, mainHeight}, ImGuiCond_FirstUseEver);
+      ImGui::SetNextWindowPos({area.x + gap, area.y + gap}, layoutCondition);
+      ImGui::SetNextWindowSize({centerWidth, mainHeight}, layoutCondition);
       draw_landscape_panel(app);
     } else {
-      ImGui::SetNextWindowPos({area.x + gap, area.y + gap}, ImGuiCond_FirstUseEver);
-      ImGui::SetNextWindowSize({centerWidth, mainHeight}, ImGuiCond_FirstUseEver);
+      ImGui::SetNextWindowPos({area.x + gap, area.y + gap}, layoutCondition);
+      ImGui::SetNextWindowSize({centerWidth, mainHeight}, layoutCondition);
       draw_animation_panel(app);
     }
 
-    ImGui::SetNextWindowPos({area.x + areaSize.x - rightWidth - gap, area.y + gap}, ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize({rightWidth, mainHeight}, ImGuiCond_FirstUseEver);
+    draw_layout_splitters(app, area, centerWidth, mainHeight, gap, drawerVisible);
+    ImGui::SetNextWindowPos({area.x + areaSize.x - rightWidth - gap, area.y + gap}, layoutCondition);
+    ImGui::SetNextWindowSize({rightWidth, mainHeight}, layoutCondition);
     draw_scene_tree_panel(app);
 
     if (app.showInspectorFallback) {
@@ -551,20 +589,21 @@ int run_editor(EditorApp &app, int argc, char **argv)
     }
 
     if (app.assetDrawerOpen) {
-      ImGui::SetNextWindowPos({area.x + gap, area.y + mainHeight + gap * 2.0f}, ImGuiCond_FirstUseEver);
-      ImGui::SetNextWindowSize({centerWidth, drawerHeight}, ImGuiCond_FirstUseEver);
+      ImGui::SetNextWindowPos({area.x + gap, area.y + mainHeight + gap * 2.0f}, layoutCondition);
+      ImGui::SetNextWindowSize({centerWidth, drawerHeight}, layoutCondition);
       draw_filesystem_panel(app);
     }
     if (app.outputDrawerOpen) {
-      ImGui::SetNextWindowPos({area.x + gap, area.y + mainHeight + gap * 2.0f}, ImGuiCond_FirstUseEver);
-      ImGui::SetNextWindowSize({centerWidth, drawerHeight}, ImGuiCond_FirstUseEver);
+      ImGui::SetNextWindowPos({area.x + gap, area.y + mainHeight + gap * 2.0f}, layoutCondition);
+      ImGui::SetNextWindowSize({centerWidth, drawerHeight}, layoutCondition);
       draw_console_panel(app);
     }
 
     ImGui::SetNextWindowPos({area.x + 8.0f, area.y + areaSize.y - statusHeight - 8.0f});
     ImGui::SetNextWindowSize({areaSize.x - 16.0f, statusHeight});
     ImGui::Begin("Status Bar", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
-        ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings);
+        ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoBringToFrontOnFocus |
+        ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings);
     if (StudioTheme::pill_tab("Asset Drawer", app.assetDrawerOpen)) {
       app.assetDrawerOpen = !app.assetDrawerOpen;
       app.outputDrawerOpen = false;
@@ -864,6 +903,27 @@ int editor_self_test()
   check(clampedRight.x == 300 && clampedRight.y == 300);
   check(std::fabs(advance_playback_time(0.9f, 0.2f, 1.0f, 1.0f) - 0.1f) < 0.001f);
 
+  const ImGuiWindowFlags lockedFlags = main_panel_window_flags(false);
+  check((lockedFlags & ImGuiWindowFlags_NoMove) && (lockedFlags & ImGuiWindowFlags_NoResize) &&
+        (lockedFlags & ImGuiWindowFlags_NoCollapse) && (lockedFlags & ImGuiWindowFlags_NoBringToFrontOnFocus));
+  check((main_panel_window_flags(true) & ImGuiWindowFlags_NoMove) == 0);
+  check(gizmo_drag_blocks_camera(true) && !gizmo_drag_blocks_camera(false));
+  check(gizmo_hit_axis({2.0f, 8.0f, 7.0f}, 9.0f) == 0);
+  check(gizmo_hit_axis({8.0f, 2.0f, 7.0f}, 9.0f) == 1);
+  check(gizmo_hit_axis({8.0f, 7.0f, 2.0f}, 9.0f) == 2);
+  check(apply_gizmo_axis_drag({0,0,0},0,2,TransformMode::Translate,false,1)[0] == 2);
+  check(apply_gizmo_axis_drag({0,0,0},1,3,TransformMode::Translate,false,1)[1] == 3);
+  check(apply_gizmo_axis_drag({0,0,0},2,4,TransformMode::Translate,false,1)[2] == 4);
+  check(apply_gizmo_axis_drag({0,0,0},0,0.5f,TransformMode::Translate,true,1)[0] == 1);
+  check(std::fabs(apply_gizmo_axis_drag({0,0,0},1,1,TransformMode::Rotate,false,1)[1]-1) < 0.001f);
+  check(apply_gizmo_axis_drag({1,1,1},2,-4,TransformMode::Scale,false,1)[2] > 0.05f);
+  check(gizmo_drag_commits(true,false) && !gizmo_drag_commits(true,true));
+  SceneDoc gizmoDoc; gizmoDoc.reset(); int gizmoNode = gizmoDoc.add_node("Gizmo Box","Box");
+  gizmoDoc.snapshot(); gizmoDoc.find(gizmoNode)->pos[0] = 2;
+  check(gizmoDoc.undo_change() && gizmoDoc.find(gizmoNode)->pos[0] == 0);
+  EditorApp gizmoApp;
+  gizmoApp.snapshot();
+  check(gizmoApp.sceneDirty && gizmoApp.doc.undoStack.size() == 1);
   check(double_click_target(true, true, false, false) == DoubleClickTarget::Inspector);
   check(double_click_target(true, false, false, false) == DoubleClickTarget::QuickContext);
   check(double_click_target(true, true, true, false) == DoubleClickTarget::None);

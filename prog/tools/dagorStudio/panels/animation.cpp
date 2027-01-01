@@ -1,4 +1,5 @@
 #include "editor_app.h"
+#include "viewport_helpers.h"
 #include "ui_theme.h"
 
 #include <algorithm>
@@ -6,7 +7,7 @@
 
 void draw_animation_panel(EditorApp &app)
 {
-  ImGui::Begin("Motion", nullptr, ImGuiWindowFlags_NoCollapse);
+  ImGui::Begin("Motion", nullptr, main_panel_window_flags(app.layoutUnlocked));
   app.animationPreview = true;
   draw_viewport_toolbar(app);
   ImGui::Separator();
