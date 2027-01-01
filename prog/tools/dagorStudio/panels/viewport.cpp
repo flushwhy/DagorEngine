@@ -27,30 +27,102 @@ V normalized(V a) {
   float length=std::sqrt(dot(a,a));
   return length>0.00001f ? V{a[0]/length,a[1]/length,a[2]/length} : V{0,1,0};
 }
-ImU32 lit_color(ImU32 base, V normal, float occlusion)
+ImU32 lit_color(ImU32 base, V normal, float occlusion, const EditorApp &app, V position, const std::vector<Node> &lights)
 {
-  normal=normalized(normal);
-  const V sun=normalized({-0.45f,0.82f,0.35f});
-  float direct=std::max(0.0f,dot(normal,sun));
-  float hemi=0.27f+0.20f*(normal[1]*0.5f+0.5f);
-  float light=(hemi+0.65f*direct)*std::clamp(occlusion,0.35f,1.0f);
-  auto channel=[&](int shift, float tint) {
-    return std::clamp((int)(((base>>shift)&255)*light*tint),0,255);
-  };
-  return IM_COL32(channel(0,1.04f),channel(8,1.01f),channel(16,0.96f+0.08f*(1-direct)),(base>>24)&255);
+  const Environment &env = app.doc.environment;
+  normal = normalized(normal);
+  float elevation = env.sunElevation * pi / 180.0f;
+  float azimuth = env.sunAzimuth * pi / 180.0f;
+  V sun = normalized({std::cos(elevation) * std::cos(azimuth), std::sin(elevation),
+                      std::cos(elevation) * std::sin(azimuth)});
+  float direct = std::max(0.0f, dot(normal, sun));
+  float skyWeight = std::clamp(normal[1] * 0.5f + 0.5f, 0.0f, 1.0f);
+  float ambient[3];
+  for (int i = 0; i < 3; ++i)
+    ambient[i] = env.groundColor[i] * (1.0f - skyWeight) + env.ambientColor[i] * skyWeight;
+
+  float light[3];
+  float surfaceOcclusion = std::clamp(occlusion, 0.35f, 1.0f);
+  for (int i = 0; i < 3; ++i)
+    light[i] = (ambient[i] * env.ambientIntensity + env.sunColor[i] * env.sunIntensity * direct) * surfaceOcclusion;
+
+  for (const Node &node : lights) {
+    V toLight = subtract({node.pos[0], node.pos[1], node.pos[2]}, position);
+    float distance = std::sqrt(dot(toLight, toLight));
+    V direction = normalized(toLight);
+    float attenuation = 1.0f;
+    if (node.light.type != "Directional") {
+      if (distance >= node.light.range || distance < 0.0001f) continue;
+      float falloff = 1.0f - distance / node.light.range;
+      attenuation = falloff * falloff;
+      if (node.light.type == "Spot") {
+        float yaw = node.rot[1] * pi / 180.0f;
+        float pitch = node.rot[0] * pi / 180.0f;
+        V forward = normalized({std::sin(yaw) * std::cos(pitch), -std::sin(pitch),
+                                std::cos(yaw) * std::cos(pitch)});
+        float cone = dot(forward, {-direction[0], -direction[1], -direction[2]});
+        float edge = std::cos(node.light.spotAngle * pi / 180.0f);
+        if (cone <= edge) continue;
+        attenuation *= std::clamp((cone - edge) / std::max(0.001f, 1.0f - edge), 0.0f, 1.0f);
+      }
+    } else {
+      float yaw = node.rot[1] * pi / 180.0f;
+      float pitch = node.rot[0] * pi / 180.0f;
+      direction = normalized({std::sin(yaw) * std::cos(pitch), -std::sin(pitch),
+                              std::cos(yaw) * std::cos(pitch)});
+    }
+    float diffuse = std::max(0.0f, dot(normal, direction));
+    for (int i = 0; i < 3; ++i)
+      light[i] += node.light.color[i] * node.light.intensity * attenuation * diffuse;
+  }
+
+  float yaw = app.cam.topDown ? 0.0f : app.cam.yaw;
+  float pitch = app.cam.topDown ? pi * 0.5f : app.cam.pitch;
+  V cameraPosition = {app.cam.target[0] + std::sin(yaw) * std::cos(pitch) * app.cam.dist,
+                      app.cam.target[1] + std::sin(pitch) * app.cam.dist,
+                      app.cam.target[2] + std::cos(yaw) * std::cos(pitch) * app.cam.dist};
+  V fromCamera = subtract(position, cameraPosition);
+  float cameraDistance = std::sqrt(dot(fromCamera, fromCamera));
+  float exposure = env.exposure;
+  float output[3];
+  for (int i = 0; i < 3; ++i) {
+    float value = ((base >> (i * 8)) & 255) / 255.0f * light[i] * exposure;
+    if (env.tonemap == "ACES")
+      value = std::clamp((value * (2.51f * value + 0.03f)) /
+                         (value * (2.43f * value + 0.59f) + 0.14f), 0.0f, 1.0f);
+    else if (env.tonemap == "Reinhard") value = value / (1.0f + value);
+    else value = std::clamp(value, 0.0f, 1.0f);
+    output[i] = value;
+  }
+  if (env.fogEnabled && env.fogEnd > env.fogStart) {
+    float fog = std::clamp((cameraDistance - env.fogStart) / (env.fogEnd - env.fogStart), 0.0f, 1.0f);
+    fog = fog * fog * (3.0f - 2.0f * fog);
+    for (int i = 0; i < 3; ++i) output[i] = output[i] * (1.0f - fog) + env.fogColor[i] * fog;
+  }
+  auto channel = [&](int i) { return (int)(std::clamp(output[i], 0.0f, 1.0f) * 255.0f + 0.5f); };
+  return IM_COL32(channel(0), channel(1), channel(2), (base >> 24) & 255);
 }
-void backdrop(ImDrawList *dl, ImVec2 p, ImVec2 size)
+void backdrop(ImDrawList *dl, ImVec2 p, ImVec2 size, const Environment &env)
 {
-  float horizon=p.y+size.y*0.46f;
-  ImU32 zenith=IM_COL32(35,52,70,255), sky=IM_COL32(77,98,113,255);
-  ImU32 haze=IM_COL32(104,116,119,255), ground=IM_COL32(45,52,53,255), bottom=IM_COL32(29,34,35,255);
-  auto band=[&](float y0,float y1,ImU32 a,ImU32 b) {
+  float horizon = p.y + size.y * 0.46f;
+  auto color = [](const V &v) {
+    return IM_COL32((int)(std::clamp(v[0],0.0f,1.0f)*255),
+                    (int)(std::clamp(v[1],0.0f,1.0f)*255),
+                    (int)(std::clamp(v[2],0.0f,1.0f)*255), 255);
+  };
+  ImU32 zenith = color(env.skyTop);
+  ImU32 sky = color(env.skyHorizon);
+  ImU32 haze = color(env.fogEnabled ? env.fogColor : env.skyHorizon);
+  ImU32 ground = color(env.groundColor);
+  V bottomColor = {env.groundColor[0]*0.65f, env.groundColor[1]*0.65f, env.groundColor[2]*0.65f};
+  ImU32 bottom = color(bottomColor);
+  auto band = [&](float y0, float y1, ImU32 a, ImU32 b) {
     dl->AddRectFilledMultiColor({p.x,y0},{p.x+size.x,y1},a,a,b,b);
   };
-  band(p.y,horizon-12,zenith,sky);
-  band(horizon-12,horizon+12,sky,haze);
-  band(horizon+12,p.y+size.y*0.75f,haze,ground);
-  band(p.y+size.y*0.75f,p.y+size.y,ground,bottom);
+  band(p.y, horizon-12, zenith, sky);
+  band(horizon-12, horizon+12, sky, haze);
+  band(horizon+12, p.y+size.y*0.75f, haze, ground);
+  band(p.y+size.y*0.75f, p.y+size.y, ground, bottom);
 }
 V transform(V v, const Node &n)
 {
@@ -213,7 +285,7 @@ int draw_gizmo(ImDrawList *dl, Project project, V origin, TransformMode mode, Im
     for (const auto &line:lines[axis]) dl->AddLine(line.a,line.b,col,lit?4:2.5f);
     for (const Face &f:tips[axis]) {
       V normal=cross(subtract(f.b,f.a),subtract(f.c,f.a));
-      dl->AddTriangleFilled(project(f.a),project(f.b),project(f.c),lit_color(col,normal,1));
+      dl->AddTriangleFilled(project(f.a),project(f.b),project(f.c),col);
     }
   }
   return hit;
@@ -266,10 +338,18 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
     for (int i=0;i<3;++i) v[i]-=app.cam.target[i];
     return view.project(v,d);
   };
+  std::vector<Node> lights;
+  for (const Node &source : app.doc.nodes)
+    if (source.visible && source.type == "Light") lights.push_back(app.preview_node(source));
+
   ImDrawList *dl=ImGui::GetWindowDrawList();
   dl->PushClipRect(pos,{pos.x+size.x,pos.y+size.y},true);
-  if (app.cam.topDown) dl->AddRectFilled(pos,{pos.x+size.x,pos.y+size.y},IM_COL32(30,36,40,255));
-  else backdrop(dl,pos,size);
+  if (app.cam.topDown) {
+    const auto &sky = app.doc.environment.skyHorizon;
+    dl->AddRectFilled(pos,{pos.x+size.x,pos.y+size.y},
+      IM_COL32((int)(sky[0]*255),(int)(sky[1]*255),(int)(sky[2]*255),255));
+  }
+  else backdrop(dl,pos,size,app.doc.environment);
   std::vector<DrawFace> faces;
   if (landscape) {
     for (int z=0;z<63;++z) for (int x=0;x<63;++x) {
@@ -281,7 +361,10 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
       float ao=1.0f-std::clamp((neighbor-a[1])*1.5f,0.0f,0.35f);
       float paint=app.doc.layer[z*64+x];
       ImU32 base=IM_COL32(100,153*(1-paint*0.4f),110+paint*110,255);
-      ImU32 col=lit_color(base,normal,ao);
+      V center = {(a[0]+b[0]+c[0]+d[0])*0.25f,
+                  (a[1]+b[1]+c[1]+d[1])*0.25f,
+                  (a[2]+b[2]+c[2]+d[2])*0.25f};
+      ImU32 col=lit_color(base,normal,ao,app,center,lights);
       queue_face(faces,view,{a[0]-app.cam.target[0],a[1]-app.cam.target[1],a[2]-app.cam.target[2]},
         {b[0]-app.cam.target[0],b[1]-app.cam.target[1],b[2]-app.cam.target[2]},
         {c[0]-app.cam.target[0],c[1]-app.cam.target[1],c[2]-app.cam.target[2]},col);
@@ -321,7 +404,8 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
         V towardCamera=app.cam.topDown ? V{0,1,0} : V{view.sy*view.cp,view.sp,view.cy*view.cp};
         if (n.type!="Plane" && dot(normal,towardCamera)<=0.000001f) continue;
         float groundAO=0.82f+0.18f*std::clamp((center[1]+n.pos[1]+0.7f)/1.4f,0.0f,1.0f);
-        ImU32 col=lit_color(f.color,normal,groundAO);
+        V worldCenter = {center[0] + n.pos[0], center[1] + n.pos[1], center[2] + n.pos[2]};
+        ImU32 col=lit_color(f.color,normal,groundAO,app,worldCenter,lights);
         queue_face(faces,view,a,b,c,col,ground_material(n));
       }
     }
