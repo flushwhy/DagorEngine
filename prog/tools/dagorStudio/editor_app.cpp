@@ -1,6 +1,10 @@
 #include "editor_app.h"
 #include "plugin_registry.h"
 
+#if defined(FLEEB_PLUGIN_ENET_ENABLED)
+int fleeb_enet_plugin_self_test(int &checks, int &failed);
+#endif
+
 #include <debug/dag_assert.h>
 
 // Standalone target links no Dagor kernel; a null handler keeps G_ASSERT a cheap no-op.
@@ -740,6 +744,9 @@ int editor_self_test()
   fs::remove(tmp.string() + ".height.json");
 
   fleeb_plugin_registry_self_test(checks, failed);
+#if defined(FLEEB_PLUGIN_ENET_ENABLED)
+  fleeb_enet_plugin_self_test(checks, failed);
+#endif
 
   EditorApp app;
   float h0 = app.doc.height[32 * EditorApp::HM_SIZE + 32];
