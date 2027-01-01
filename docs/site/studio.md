@@ -1,0 +1,42 @@
+---
+title: Fleeb Studio
+description: The viewport-first design of Fleeb Studio.
+---
+
+# Fleeb Studio
+
+Fleeb Studio is a lightweight editor built around the viewport.
+
+The viewport is the main work area. Tools should support the scene without
+taking over the screen.
+
+## Two tiers of tools
+
+### 1. Contextual popover
+
+The first tier is a small contextual popover.
+
+It keeps common actions close to the selected object or current tool. It
+appears when needed and stays out of the way when it is not.
+
+### 2. Collection Editor
+
+A Collection Editor is planned as the second tier.
+
+It will provide a larger workspace for grouped scene and asset tasks. It is
+not a replacement for the viewport.
+
+## Blender owns authoring
+
+Blender remains the authoring tool for detailed 3D work.
+
+Fleeb Studio focuses on engine-side scene work, inspection, and project
+workflow. It is not intended to replace Blender's modeling and content tools.
+
+## Design rules
+
+- Keep the viewport central.
+- Prefer contextual controls over permanent panels.
+- Keep names and actions clear.
+- Avoid dense layouts.
+- Follow the [Fleeb Studio style guide](https://github.com/flushwhy/DagorEngine/blob/main/prog/tools/dagorStudio/STYLE_GUIDE.md).
