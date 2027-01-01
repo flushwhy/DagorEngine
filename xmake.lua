@@ -23,7 +23,7 @@ option("tools")     set_default(false) set_showmenu(true) set_description("Build
 option("blkeditor") set_default(false) set_showmenu(true) set_description("Build blkEditor on Windows (stages Scintilla.dll/Lexilla.dll when available)") option_end()
 option("samples")   set_default(false) set_showmenu(true) set_description("Build samples (physTest; still needs the remaining libs listed in BUILD_XMAKE.md)") option_end()
 option("clangcl")   set_default(false) set_showmenu(true) set_description("Use clang-cl instead of MSVC") option_end()
-option("plugin_enet") set_default(false) set_showmenu(true) set_description("Enable the ENet + daNet plugin (reserved for Step 2)") option_end()
+option("plugin_enet") set_default(false) set_showmenu(true) set_description("Build the opt-in ENet networking plugin (vendored source only)") option_end()
 option("plugin_steamaudio") set_default(false) set_showmenu(true) set_description("Enable the miniaudio + Steam Audio plugin (reserved for Step 3)") option_end()
 option("plugin_rive") set_default(false) set_showmenu(true) set_description("Enable the Rive UI plugin (reserved for Step 4)") option_end()
 
@@ -31,7 +31,7 @@ option("plugin_rive") set_default(false) set_showmenu(true) set_description("Ena
 add_rules("mode.debug", "mode.release")
 
 -- Dagor Engine build defaults shared by every platform.
-set_languages("c++20")
+set_languages("c17", "c++20")
 
 if is_plat("macosx") and is_arch("arm64") then
     -- Match prog/_jBuild/macOS/clang-sets.jam for Apple Silicon.
@@ -242,6 +242,36 @@ target("startup")
     add_deps("eastl")
 target_end()
 
+---------------------------------------------------------- ENet plugin ------
+if get_config("plugin_enet") then
+    -- Vendored ENet 1.3.13. Keep this target out of the default build.
+    target("enet")
+        set_kind("static")
+        set_languages("c17")
+        add_includedirs("prog/3rdPartyLibs/enet/include")
+        add_defines("_DAGOR_ENET_EXT=1")
+        if not is_plat("windows") then
+            add_defines("HAS_SOCKLEN_T", "HAS_POLL", "HAS_INET_NTOP",
+                        "HAS_INET_PTON", "HAS_MSGHDR_FLAGS", "SOMAXCONN=128")
+            add_cflags("-Wno-unused-parameter")
+        end
+        add_files("prog/3rdPartyLibs/enet/callbacks.c",
+                  "prog/3rdPartyLibs/enet/compress.c",
+                  "prog/3rdPartyLibs/enet/enet_dagor.c",
+                  "prog/3rdPartyLibs/enet/host.c",
+                  "prog/3rdPartyLibs/enet/list.c",
+                  "prog/3rdPartyLibs/enet/packet.c",
+                  "prog/3rdPartyLibs/enet/peer.c",
+                  "prog/3rdPartyLibs/enet/protocol.c")
+        if is_plat("windows") then
+            add_files("prog/3rdPartyLibs/enet/win32.c")
+            add_syslinks("winmm", "ws2_32")
+        else
+            add_files("prog/3rdPartyLibs/enet/unix.c")
+        end
+    target_end()
+end
+
 ------------------------------------------------------- fleeb studio ------
 -- Fleeb Studio standalone editor shell. Uses vendored ImGui (docking branch) and
 -- raylib/rlgl only for the window/input/render backend; no daEditor3x libs.
@@ -252,6 +282,12 @@ target("dagor-studio")
     add_defines("IMGUI_USER_CONFIG=\"imgui_user_config.h\"")
     add_defines("__B_NO_MEM_BASE_INCLUDE")
     add_files("prog/tools/dagorStudio/*.cpp", "prog/tools/dagorStudio/panels/*.cpp")
+    if get_config("plugin_enet") then
+        add_defines("FLEEB_PLUGIN_ENET_ENABLED=1")
+        add_includedirs("prog/3rdPartyLibs/enet/include")
+        add_files("prog/tools/dagorStudioPlugins/enet_plugin.cpp")
+        add_deps("enet")
+    end
     add_files("prog/3rdPartyLibs/imgui/imgui.cpp", "prog/3rdPartyLibs/imgui/imgui_draw.cpp",
               "prog/3rdPartyLibs/imgui/imgui_widgets.cpp", "prog/3rdPartyLibs/imgui/imgui_tables.cpp")
     add_packages("raylib")

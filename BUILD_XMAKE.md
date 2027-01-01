@@ -27,7 +27,7 @@ Useful config flags (all boolean, default `false` unless noted):
 | `--dx12=yes` / `--vulkan=yes` | driver targets (not yet ported; options reserved) |
 | `--fmod/--nvapi/--ffx/--agility/--aftermath/--ags/--streamline=yes` | optional vendor SDK integrations (default off; none are required) |
 | `--clangcl=yes` | use clang-cl instead of MSVC |
-| `--plugin_enet=yes` | reserve the ENet + daNet plugin integration (default off) |
+| `--plugin_enet=yes` | build the vendored ENet networking plugin and its loopback self-test (default off) |
 | `--plugin_steamaudio=yes` | reserve the miniaudio + Steam Audio integration (default off) |
 | `--plugin_rive=yes` | reserve the Rive UI integration (default off) |
 
