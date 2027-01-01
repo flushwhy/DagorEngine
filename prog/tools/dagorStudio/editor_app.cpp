@@ -578,8 +578,12 @@ int run_editor(EditorApp &app, int argc, char **argv)
     }
 
     draw_layout_splitters(app, area, centerWidth, mainHeight, gap, drawerVisible);
-    ImGui::SetNextWindowPos({area.x + areaSize.x - rightWidth - gap, area.y + gap}, layoutCondition);
-    ImGui::SetNextWindowSize({rightWidth, mainHeight}, layoutCondition);
+    // Keep a small safety inset between the Outliner frame and the viewport
+    // splitter so its title and footer do not sit under adjacent window bounds.
+    constexpr float outlinerEdgeInset = 8.0f;
+    ImGui::SetNextWindowPos({area.x + areaSize.x - rightWidth - gap + outlinerEdgeInset,
+                             area.y + gap}, layoutCondition);
+    ImGui::SetNextWindowSize({rightWidth - outlinerEdgeInset, mainHeight}, layoutCondition);
     draw_scene_tree_panel(app);
 
     if (app.showInspectorFallback) {
