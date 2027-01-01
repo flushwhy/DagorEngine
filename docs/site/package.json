@@ -1,0 +1,21 @@
+{
+  "name": "fleeb-engine-docs",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "docs:dev": "vitepress dev",
+    "docs:build": "vitepress build",
+    "docs:preview": "vitepress preview"
+  },
+  "devDependencies": {
+    "@fontsource/dm-mono": "^6.0.1",
+    "@fontsource/dm-sans": "^6.0.2",
+    "@fontsource/space-grotesk": "^6.0.2",
+    "vitepress": "1.6.4"
+  },
+  "overrides": {
+    "vite": "^6.4.6",
+    "esbuild": "^0.25.12"
+  }
+}

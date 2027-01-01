@@ -2,11 +2,10 @@ name: documentation
 
 on:
   push:
-    branches: [ "main" ]
+    branches: ["main"]
   pull_request:
-    branches: [ "main" ]
+    branches: ["main"]
 
-# Serialize pushes so gh-pages deploys cannot overlap.
 concurrency:
   group: gh-pages-deploy
   cancel-in-progress: false
@@ -15,35 +14,98 @@ permissions:
   contents: write
 
 env:
-  DOXYGEN_VERSION: '1.9.7'
-  DOXYGEN_VER__:   '1_9_7'
+  DOXYGEN_VERSION: "1.9.7"
+  DOXYGEN_VER__: "1_9_7"
 
 jobs:
   docs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: docs/site/package-lock.json
+
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: 3.11
-      - name: Install dependencies
+          python-version: "3.11"
+
+      - name: Install VitePress dependencies
+        run: npm ci --prefix docs/site
+
+      - name: Build VitePress site
+        run: npm run docs:build --prefix docs/site
+
+      - name: Install Sphinx and Doxygen dependencies
         run: |
           wget -q "https://github.com/doxygen/doxygen/releases/download/Release_${DOXYGEN_VER__}/doxygen-${DOXYGEN_VERSION}.linux.bin.tar.gz"
           tar -zxvf "doxygen-${DOXYGEN_VERSION}.linux.bin.tar.gz" "doxygen-${DOXYGEN_VERSION}/bin/doxygen"
-          mv "doxygen-${DOXYGEN_VERSION}/bin/doxygen" /usr/local/bin/
+          sudo mv "doxygen-${DOXYGEN_VERSION}/bin/doxygen" /usr/local/bin/
           rm -rf "doxygen-${DOXYGEN_VERSION}" "doxygen-${DOXYGEN_VERSION}.linux.bin.tar.gz"
           python3 -m pip install --upgrade pip
-          python3 -m pip install -r _docs/requirements.txt
-      - name: Build documentation
+          python3 -m pip install -r "_docs/requirements.txt"
+
+      - name: Check Sphinx dependencies
+        run: |
+          python3 - <<'PY'
+          import importlib.util
+          import sys
+
+          def has_module(name):
+              try:
+                  return importlib.util.find_spec(name) is not None
+              except (ImportError, ModuleNotFoundError):
+                  return False
+
+          required = {
+              "sphinx": "sphinx",
+              "myst-parser": "myst_parser",
+              "breathe": "breathe",
+              "sphinx-design": "sphinx_design",
+              "sphinx-rtd-theme": "sphinx_rtd_theme",
+              "sphinx-hoverxref": "hoverxref",
+              "sphinx-tags": "sphinx_tags",
+              "sphinx-version-warning": "versionwarning",
+              "sphinx-copybutton": "sphinx_copybutton",
+              "sphinxcontrib-video": "sphinxcontrib.video",
+          }
+          missing = [
+              package for package, module in required.items()
+              if not has_module(module)
+          ]
+          if missing:
+              print("Sphinx reference build cannot run. Missing dependencies:")
+              for package in missing:
+                  print("  - " + package)
+              print("Install the pinned set with: python3 -m pip install -r _docs/requirements.txt")
+              sys.exit(1)
+          print("All required Sphinx extensions are available.")
+          PY
+
+      - name: Build legacy Sphinx reference
         run: |
           cd _docs
           python3 build_all_docs.py
           sphinx-build -c . -b html source _build
+          cd ..
+          mkdir -p dist/reference
+          cp -R _docs/_build/. dist/reference/
+
+      - name: Verify combined documentation output
+        run: |
+          test -f dist/index.html
+          test -f dist/reference/index.html
+          echo "VitePress portal and Sphinx reference are ready in dist/."
+
       - name: Deploy documentation
         uses: peaceiris/actions-gh-pages@v4
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         with:
           publish_branch: gh-pages
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: _docs/_build
+          publish_dir: dist
           force_orphan: true

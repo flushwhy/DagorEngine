@@ -1,0 +1,86 @@
+@import '@fontsource/space-grotesk/400.css';
+@import '@fontsource/space-grotesk/500.css';
+@import '@fontsource/space-grotesk/600.css';
+@import '@fontsource/dm-sans/400.css';
+@import '@fontsource/dm-sans/500.css';
+@import '@fontsource/dm-sans/600.css';
+@import '@fontsource/dm-mono/400.css';
+
+:root {
+  --vp-font-family-base: 'DM Sans', 'Segoe UI', system-ui, sans-serif;
+  --vp-font-family-mono: 'DM Mono', 'SFMono-Regular', Consolas, monospace;
+  --vp-font-family-head: 'Space Grotesk', 'Segoe UI', system-ui, sans-serif;
+  --vp-c-brand-1: #315b43;
+  --vp-c-brand-2: #477456;
+  --vp-c-brand-3: #244a35;
+  --vp-c-brand-soft: rgba(49, 91, 67, 0.12);
+  --vp-c-bg: #fbf8f1;
+  --vp-c-bg-alt: #f3eee3;
+  --vp-c-bg-elv: #fffdf8;
+  --vp-c-text-1: #2e342d;
+  --vp-c-text-2: #5c5c53;
+  --vp-c-border: #d9d1c2;
+  --vp-c-divider: #e4ddd1;
+  --vp-home-hero-name-color: #315b43;
+}
+.dark {
+  --vp-c-brand-1: #a3c5a8;
+  --vp-c-brand-2: #bdd6c0;
+  --vp-c-brand-3: #82ad8a;
+  --vp-c-brand-soft: rgba(163, 197, 168, 0.12);
+  --vp-c-bg: #161a16;
+  --vp-c-bg-alt: #111511;
+  --vp-c-bg-elv: #1e241e;
+  --vp-c-text-1: #e9e8df;
+  --vp-c-text-2: #b2b4a9;
+  --vp-c-border: #343d34;
+  --vp-c-divider: #2a322a;
+  --vp-home-hero-name-color: #b7d5ba;
+}
+body { line-height: 1.75; letter-spacing: 0.005em; }
+h1, h2, h3, .VPNavBarTitle .title {
+  font-family: var(--vp-font-family-head);
+  letter-spacing: -0.025em;
+}
+.VPDoc .content { max-width: 760px; }
+.VPDoc p, .VPDoc li { line-height: 1.8; }
+.VPFeature {
+  border-radius: 16px;
+  background: var(--vp-c-bg-elv);
+  box-shadow: 0 8px 24px rgba(46, 52, 45, 0.06);
+}
+.dark .VPFeature { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16); }
+.vp-doc div[class*='language-'] { border-radius: 14px; }
+.xmake-builder {
+  margin: 2rem 0; padding: 1.25rem;
+  border: 1px solid var(--vp-c-border); border-radius: 18px;
+  background: var(--vp-c-bg-alt);
+}
+.xmake-builder h3 { margin-top: 0; }
+.xmake-builder .choice-row {
+  display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 0.75rem 0 1.25rem;
+}
+.xmake-builder button {
+  border: 1px solid var(--vp-c-border); border-radius: 999px;
+  padding: 0.45rem 0.9rem; color: var(--vp-c-text-1);
+  background: var(--vp-c-bg-elv); cursor: pointer;
+}
+.xmake-builder button[aria-pressed='true'] {
+  border-color: var(--vp-c-brand-1); background: var(--vp-c-brand-soft);
+}
+.xmake-builder .plugin-option {
+  display: flex; align-items: flex-start; gap: 0.65rem; margin: 0.65rem 0;
+}
+.xmake-builder .command-block {
+  margin: 0.85rem 0; padding: 0.9rem;
+  border: 1px solid var(--vp-c-border); border-radius: 12px;
+  background: var(--vp-c-bg-elv);
+}
+.xmake-builder .command-block code {
+  display: block; overflow-wrap: anywhere; white-space: pre-wrap;
+  font-family: var(--vp-font-family-mono); font-size: 0.9rem;
+}
+.xmake-builder .command-heading {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 0.75rem; margin-bottom: 0.5rem; font-weight: 600;
+}
