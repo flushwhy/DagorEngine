@@ -6,6 +6,7 @@ on:
     paths:
       - "xmake.lua"
       - "prog/tools/dagorStudio/**"
+      - "prog/tools/dagorStudioPlugins/**"
       - "prog/dagorInclude/**"
       - "prog/3rdPartyLibs/imgui/**"
       - "prog/3rdPartyLibs/netImgui/nlohmann_json/**"
@@ -15,6 +16,7 @@ on:
     paths:
       - "xmake.lua"
       - "prog/tools/dagorStudio/**"
+      - "prog/tools/dagorStudioPlugins/**"
       - "prog/dagorInclude/**"
       - "prog/3rdPartyLibs/imgui/**"
       - "prog/3rdPartyLibs/netImgui/nlohmann_json/**"
@@ -89,6 +91,27 @@ jobs:
           test -n "$binary"
           "$binary" --self-test
 
+      - name: Configure Rive plugin on (macOS)
+        if: runner.os == 'macOS'
+        run: xmake f -y --plugin_rive=y --plugin_enet=n --nvapi=n --ffx=n --agility=n --aftermath=n --ags=n --streamline=n
+
+      - name: Configure Rive plugin on (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: xmake f -y --plugin_rive=y --plugin_enet=n --nvapi=n --ffx=n --agility=n --aftermath=n --ags=n --streamline=n --vs=2026
+
+      - name: Build Rive plugin
+        run: xmake build dagor-studio
+
+      - name: Run Rive plugin self-tests
+        shell: bash
+        run: |
+          binary=$(find build -type f \
+            \( -name 'dagor-studio' -o -name 'dagor-studio.exe' \) \
+            -print -quit)
+          test -n "$binary"
+          "$binary" --self-test
+
       # Hosted Windows (WGL) and macOS (NSGL) runners lack an OpenGL context.
       # Keep the GUI smoke test for a runner with a real display context.
 
@@ -107,7 +130,7 @@ jobs:
       - name: Check Dagor Studio files only
         run: |
           set +e
-          find prog/tools/dagorStudio -type f \( -name '*.cpp' -o -name '*.h' \) -print0 |
+          find prog/tools/dagorStudio prog/tools/dagorStudioPlugins -type f \( -name '*.cpp' -o -name '*.h' \) -print0 |
             xargs -0 clang-format-18 --dry-run --Werror > /tmp/dagor-studio-format.log 2>&1
           format_status=$?
           if [ "$format_status" -ne 0 ]; then

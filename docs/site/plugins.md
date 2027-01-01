@@ -45,7 +45,26 @@ All plugin flags are disabled by default.
 | --- | --- | --- |
 | plugin_enet | ENet and daNet networking | Off |
 | plugin_steamaudio | miniaudio and Steam Audio | Off |
-| plugin_rive | Rive UI | Off |
+| plugin_rive | Rive UI with a headless software overlay | Off |
+
+### Rive UI
+
+The plugin_rive option builds the opt-in UI plugin. The current implementation
+provides a deterministic 64 × 64 RGBA software overlay, advances an animation
+frame timer, and runs without a window, GPU, or display server. The Studio
+self-test loads it through PluginRegistry, renders multiple frames, checks
+that pixel data is present, and verifies the rive allocation tag returns to
+zero after shutdown.
+
+The Rive C++ runtime (rive-cpp) is optional and is not vendored in this
+repository. If you have built or installed it separately, set
+RIVE_CPP_INCLUDE_DIR to the directory containing rive/file.hpp when
+configuring Xmake. A vendored include tree at
+prog/3rdPartyLibs/rive-cpp/include is detected automatically. Set
+RIVE_CPP_LIBRARY to a built runtime library file if your SDK build requires
+explicit linking. The plugin then compiles its guarded runtime integration hook. Without those
+settings, the software RGBA overlay is the complete backend and no external
+package is downloaded.
 
 Enable only the integration your build needs. These options do not make
 external packages mandatory.
