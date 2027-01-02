@@ -95,7 +95,7 @@ void draw_filesystem_panel(EditorApp &app)
   };
   for (const std::string &d : dirs) {
     if (!matches_search(d)) continue;
-    draw_tile(d, "FOLDER", StudioTheme::tokens().accent, [&]() {
+    draw_tile(d, "FOLDER", StudioTheme::tokens().folder, [&]() {
       app.fsDir = (fs::path(app.fsDir) / d).string();
       app.asset_log("browse %s", app.fsDir.c_str());
     });

@@ -29,6 +29,7 @@ bool (*dgs_assertion_handler)(bool, const char *, int, const char *, const char 
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
+#include <cctype>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -627,10 +628,35 @@ int run_editor(EditorApp &app, int argc, char **argv)
     ImGui::PushFont(StudioTheme::mono_font(), 0.0f);
     ImGui::TextDisabled("%.90s", app.latestLog.empty() ? "Ready" : app.latestLog.c_str());
     ImGui::PopFont();
-    ImGui::SameLine(ImGui::GetWindowWidth() - 112.0f);
+    ImGui::SameLine(ImGui::GetWindowWidth() - 250.0f);
     ImGui::TextColored(app.sceneDirty ? ImVec4(0.88f, 0.69f, 0.38f, 1.0f)
                                       : ImVec4(0.48f, 0.73f, 0.66f, 1.0f),
                        app.sceneDirty ? "● Unsaved" : "✓ Saved");
+    int errorCount = 0;
+    int warningCount = 0;
+    for (const std::string &line : app.logs) {
+      std::string lower = line;
+      std::transform(lower.begin(), lower.end(), lower.begin(),
+          [](unsigned char value) { return (char)std::tolower(value); });
+      if (lower.find("error") != std::string::npos) ++errorCount;
+      if (lower.find("warning") != std::string::npos || lower.find("warn:") != std::string::npos)
+        ++warningCount;
+    }
+    ImGui::SameLine();
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(7.0f, 2.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 8.0f);
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.38f, 0.16f, 0.17f, 0.62f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.46f, 0.19f, 0.20f, 0.78f));
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.88f, 0.55f, 0.55f, 1.0f));
+    ImGui::SmallButton(("! " + std::to_string(errorCount)).c_str());
+    ImGui::PopStyleColor(3);
+    ImGui::SameLine(0.0f, 5.0f);
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.38f, 0.29f, 0.13f, 0.62f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.48f, 0.36f, 0.16f, 0.78f));
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.88f, 0.72f, 0.43f, 1.0f));
+    ImGui::SmallButton(("▲ " + std::to_string(warningCount)).c_str());
+    ImGui::PopStyleColor(3);
+    ImGui::PopStyleVar(2);
     ImGui::End();
 
     if ((app.contextInspectorOpen || app.quickContextOpen) &&

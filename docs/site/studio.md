@@ -130,3 +130,8 @@ and Aged Brass. They are generated locally from view-space surface normals;
 no external assets or downloads are needed. Lit and MatCap views also use soft
 contact shadows on the ground plane, warm-sky / cool-ground hemisphere fill,
 and a subtle Fresnel rim to help objects sit clearly in the scene.
+
+
+### Neutral charcoal theme and status
+
+Studio uses a calm matte-charcoal interface with restrained blue selection accents, soft mint scene markers, and sky-blue asset folders. The bottom status strip shows compact error and warning count pills beside the save state.

@@ -41,7 +41,7 @@ ImU32 color_u32(const ImVec4 &color)
 
 void draw_type_marker(ImDrawList *draw, ImVec2 center, const std::string &type)
 {
-  ImU32 color = IM_COL32(128, 151, 172, 255);
+  ImU32 color = IM_COL32(134, 217, 147, 255);
   if (type == "Light") color = IM_COL32(232, 184, 105, 255);
   else if (type == "Camera") color = IM_COL32(116, 190, 174, 255);
   else if (type == "Box" || type == "Mesh") color = IM_COL32(132, 166, 211, 255);
@@ -174,7 +174,9 @@ void draw_scene_tree_panel(EditorApp &app)
 {
   ImGui::PushStyleColor(ImGuiCol_WindowBg, StudioTheme::tokens().panelBg);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.0f, 10.0f));
-  ImGui::Begin("Outliner", nullptr, main_panel_window_flags(app.layoutUnlocked));
+  ImGui::Begin("Outliner", nullptr,
+      main_panel_window_flags(app.layoutUnlocked) | ImGuiWindowFlags_NoTitleBar);
+  StudioTheme::card_header("Outliner");
   if (!app.rightRailOpen) {
     if (ImGui::Button("+", ImVec2(-1, 0))) app.rightRailOpen = true;
     ImGui::End();
@@ -186,7 +188,7 @@ void draw_scene_tree_panel(EditorApp &app)
   bool hasFilter = app.outlinerFilter[0] != '\0';
   ImVec2 searchIcon = ImGui::GetCursorScreenPos();
   ImDrawList *searchDraw = ImGui::GetWindowDrawList();
-  ImU32 searchTint = IM_COL32(135, 153, 173, 210);
+  ImU32 searchTint = IM_COL32(128, 128, 128, 220);
   searchDraw->AddCircle(ImVec2(searchIcon.x + 7.0f, searchIcon.y + 9.0f), 4.0f,
       searchTint, 16, 1.4f);
   searchDraw->AddLine(ImVec2(searchIcon.x + 10.0f, searchIcon.y + 12.0f),

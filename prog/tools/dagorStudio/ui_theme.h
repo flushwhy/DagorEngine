@@ -18,6 +18,7 @@ struct DesignTokens {
   ImVec4 axisY;
   ImVec4 axisZ;
   ImVec4 mesh;
+  ImVec4 folder;
   ImVec4 texture;
   ImVec4 material;
   ImVec4 shader;

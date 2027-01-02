@@ -1104,7 +1104,7 @@ void draw_viewport_toolbar(EditorApp &app)
     }
     ImGui::EndCombo();
   }
-  ImGui::SameLine();
+  ImGui::SameLine(0.0f, 8.0f);
   ImGui::TextDisabled("Fly");
   ImGui::SameLine();
   ImGui::SetNextItemWidth(76.0f);

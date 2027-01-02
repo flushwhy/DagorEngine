@@ -7,20 +7,21 @@ namespace StudioTheme {
 namespace {
 
 const DesignTokens kTokens = {
-  {0.075f, 0.086f, 0.105f, 1.0f}, // window
-  {0.095f, 0.110f, 0.132f, 1.0f}, // panel
-  {0.125f, 0.145f, 0.172f, 1.0f}, // elevated
-  {0.205f, 0.235f, 0.270f, 1.0f}, // hairline
-  {0.885f, 0.910f, 0.940f, 1.0f}, // text
-  {0.535f, 0.585f, 0.645f, 1.0f}, // muted
-  {0.365f, 0.620f, 0.755f, 1.0f}, // steel blue
-  {0.185f, 0.330f, 0.405f, 0.72f}, // selected fill
-  {0.045f, 0.052f, 0.066f, 1.0f}, // card gutter
+  {0.0784f, 0.0784f, 0.0784f, 1.0f}, // #141414 outer chrome
+  {0.1176f, 0.1176f, 0.1176f, 1.0f}, // #1e1e1e panels
+  {0.0941f, 0.0941f, 0.0941f, 1.0f}, // #181818 recessed surfaces
+  {0.1725f, 0.1725f, 0.1725f, 1.0f}, // #2c2c2c borders
+  {0.8627f, 0.8627f, 0.8627f, 1.0f}, // #dcdcdc text
+  {0.5020f, 0.5020f, 0.5020f, 1.0f}, // #808080 muted
+  {0.2902f, 0.5647f, 0.8510f, 1.0f}, // #4a90d9 accent
+  {0.2902f, 0.5647f, 0.8510f, 0.22f}, // soft selected fill
+  {0.055f, 0.055f, 0.055f, 1.0f}, // card gutter
   {0.86f, 0.34f, 0.38f, 1.0f}, // X
   {0.39f, 0.76f, 0.49f, 1.0f}, // Y
   {0.38f, 0.58f, 0.90f, 1.0f}, // Z
-  {0.40f, 0.61f, 0.82f, 1.0f}, // mesh
-  {0.67f, 0.55f, 0.84f, 1.0f}, // texture
+  {0.5255f, 0.8510f, 0.5765f, 1.0f}, // #86d993 scene nodes
+  {0.4196f, 0.6196f, 0.9098f, 1.0f}, // #6b9ee8 folders
+  {0.4196f, 0.6196f, 0.9098f, 1.0f}, // #6b9ee8 textures
   {0.83f, 0.66f, 0.40f, 1.0f}, // material
   {0.40f, 0.76f, 0.68f, 1.0f}, // shader
   {0.82f, 0.53f, 0.60f, 1.0f}  // audio
@@ -50,7 +51,8 @@ const DesignTokens &tokens()
 bool tokens_valid()
 {
   return kTokens.windowBg.x > 0.0f && kTokens.panelBg.x > kTokens.windowBg.x &&
-      kTokens.elevatedBg.x > kTokens.panelBg.x && kTokens.accent.w > 0.0f &&
+      kTokens.elevatedBg.x > 0.0f && kTokens.elevatedBg.w > 0.0f &&
+      kTokens.accent.w > 0.0f &&
       kTokens.border.w > 0.0f && kTokens.axisX.x > 0.0f &&
       kTokens.axisY.y > 0.0f && kTokens.axisZ.z > 0.0f;
 }
@@ -119,22 +121,22 @@ void apply_style(float dpiScale)
   style.Colors[ImGuiCol_ChildBg] = panel;
   style.Colors[ImGuiCol_PopupBg] = raised;
   style.Colors[ImGuiCol_Border] = kTokens.border;
-  style.Colors[ImGuiCol_FrameBg] = raised;
-  style.Colors[ImGuiCol_FrameBgHovered] = ImVec4(0.165f, 0.195f, 0.230f, 1.0f);
+  style.Colors[ImGuiCol_FrameBg] = kTokens.elevatedBg;
+  style.Colors[ImGuiCol_FrameBgHovered] = ImVec4(0.145f, 0.145f, 0.145f, 1.0f);
   style.Colors[ImGuiCol_FrameBgActive] = soft;
   style.Colors[ImGuiCol_TitleBg] = panel;
   style.Colors[ImGuiCol_TitleBgActive] = raised;
   style.Colors[ImGuiCol_MenuBarBg] = panel;
   style.Colors[ImGuiCol_ScrollbarBg] = window;
-  style.Colors[ImGuiCol_ScrollbarGrab] = ImVec4(0.245f, 0.285f, 0.330f, 1.0f);
+  style.Colors[ImGuiCol_ScrollbarGrab] = ImVec4(0.235f, 0.235f, 0.235f, 1.0f);
   style.Colors[ImGuiCol_CheckMark] = accent;
   style.Colors[ImGuiCol_SliderGrab] = accent;
-  style.Colors[ImGuiCol_SliderGrabActive] = ImVec4(0.470f, 0.710f, 0.835f, 1.0f);
+  style.Colors[ImGuiCol_SliderGrabActive] = ImVec4(0.360f, 0.620f, 0.890f, 1.0f);
   style.Colors[ImGuiCol_Button] = raised;
-  style.Colors[ImGuiCol_ButtonHovered] = ImVec4(0.205f, 0.255f, 0.300f, 1.0f);
+  style.Colors[ImGuiCol_ButtonHovered] = ImVec4(0.180f, 0.180f, 0.180f, 1.0f);
   style.Colors[ImGuiCol_ButtonActive] = soft;
   style.Colors[ImGuiCol_Header] = soft;
-  style.Colors[ImGuiCol_HeaderHovered] = ImVec4(0.205f, 0.285f, 0.340f, 0.82f);
+  style.Colors[ImGuiCol_HeaderHovered] = ImVec4(0.230f, 0.300f, 0.380f, 0.55f);
   style.Colors[ImGuiCol_HeaderActive] = soft;
   style.Colors[ImGuiCol_Separator] = kTokens.border;
   style.Colors[ImGuiCol_SeparatorHovered] = accent;
