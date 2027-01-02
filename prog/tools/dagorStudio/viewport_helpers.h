@@ -27,13 +27,26 @@ inline ImGuiWindowFlags main_panel_window_flags(bool unlocked)
          ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoBringToFrontOnFocus |
          ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings;
 }
-inline constexpr float splitter_window_width() { return 6.0f; }
-inline float outliner_panel_x(float areaX, float areaWidth, float rightWidth,
-                              float gap, float centerWidth)
+inline constexpr float splitter_grab_width() { return 6.0f; }
+inline constexpr float splitter_hairline_width() { return 1.0f; }
+inline constexpr float minimum_flex_pane() { return 180.0f; }
+inline float clamp_flex_ratio(float ratio, float minimum, float maximum)
 {
-  const float splitterRight = areaX + gap + centerWidth + gap * 0.5f +
-                              splitter_window_width() * 0.5f;
-  return std::max(areaX + areaWidth - rightWidth - gap, splitterRight + gap);
+  return std::clamp(ratio, minimum, maximum);
+}
+inline float flex_split_extent(float available, float ratio,
+                               float minimumPane = minimum_flex_pane())
+{
+  if (available <= minimumPane * 2.0f) return available * 0.5f;
+  const float minRatio = minimumPane / available;
+  return available * clamp_flex_ratio(ratio, minRatio, 1.0f - minRatio);
+}
+inline float flex_ratio_from_extent(float extent, float available,
+                                    float minimumPane = minimum_flex_pane())
+{
+  if (available <= 0.0f) return 0.5f;
+  return clamp_flex_ratio(extent / available, minimumPane / available,
+                          1.0f - minimumPane / available);
 }
 
 inline bool gizmo_drag_blocks_camera(bool active) { return active; }

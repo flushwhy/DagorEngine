@@ -30,7 +30,7 @@ void draw_filesystem_panel(EditorApp &app)
   ImGui::SameLine(0.0f, 7.0f);
   ImGui::AlignTextToFramePadding();
   ImGui::PushStyleColor(ImGuiCol_Text, StudioTheme::tokens().folder);
-  ImGui::Text("%.22s", folderName.c_str());
+  if (ImGui::SmallButton(folderName.c_str())) app.fsDir = app.projectDir;
   ImGui::PopStyleColor();
   ImGui::PopStyleVar(2);
 

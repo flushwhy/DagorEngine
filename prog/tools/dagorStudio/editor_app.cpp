@@ -415,28 +415,44 @@ static void render_draw_data(ImDrawData *dd)
   }
 }
 
-static void draw_layout_splitters(EditorApp &app, ImVec2 area, float centerWidth,
-                                 float mainHeight, float gap)
+static bool draw_hairline_splitter(const char *id, ImVec2 position,
+                                   ImVec2 grabSize, bool vertical,
+                                   float &ratio, float minimumRatio,
+                                   float maximumRatio)
 {
-  if (app.layoutUnlocked) return;
-  ImGuiIO &io = ImGui::GetIO();
-  ImGui::SetNextWindowPos({area.x + gap + centerWidth + gap * 0.5f - splitter_window_width() * 0.5f,
-                           area.y + gap});
-  ImGui::SetNextWindowSizeConstraints({splitter_window_width(), 1.0f},
-                                      {splitter_window_width(), 100000.0f});
-  ImGui::SetNextWindowSize({splitter_window_width(), mainHeight});
+  ImGui::SetNextWindowPos(position);
+  ImGui::SetNextWindowSize(grabSize);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-  ImGui::Begin("##viewport_outliner_splitter", nullptr,
-      ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
+  ImGui::Begin(id, nullptr,
+      ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground |
+      ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
       ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking |
       ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoFocusOnAppearing);
-  ImGui::SetNextItemAllowOverlap();
-  ImGui::InvisibleButton("##vertical_split", {splitter_window_width(), mainHeight});
-  bool verticalActive = ImGui::IsItemActive();
-  if (verticalActive) app.rightPanelWidth = std::clamp(app.rightPanelWidth - io.MouseDelta.x, 220.0f, 440.0f);
+  ImGui::InvisibleButton("##grab", grabSize);
+  const bool hovered = ImGui::IsItemHovered();
+  const bool active = ImGui::IsItemActive();
+  if (hovered || active)
+    ImGui::SetMouseCursor(vertical ? ImGuiMouseCursor_ResizeNS : ImGuiMouseCursor_ResizeEW);
+  if (active) {
+    const float delta = vertical ? ImGui::GetIO().MouseDelta.y : ImGui::GetIO().MouseDelta.x;
+    ratio = std::clamp(ratio + delta, minimumRatio, maximumRatio);
+  }
+  ImDrawList *draw = ImGui::GetWindowDrawList();
+  const ImVec2 start = ImGui::GetWindowPos();
+  const ImVec2 end = {start.x + grabSize.x, start.y + grabSize.y};
+  const ImU32 color = ImGui::GetColorU32(active || hovered
+      ? ImVec4(0.29f, 0.56f, 0.85f, 1.0f)
+      : ImVec4(0.1725f, 0.1725f, 0.1725f, 1.0f));
+  if (vertical) {
+    const float x = start.x + grabSize.x * 0.5f;
+    draw->AddLine({x, start.y}, {x, end.y}, color, 1.0f);
+  } else {
+    const float y = start.y + grabSize.y * 0.5f;
+    draw->AddLine({start.x, y}, {end.x, y}, color, 1.0f);
+  }
   ImGui::End();
   ImGui::PopStyleVar();
-
+  return active;
 }
 
 static void handle_shortcuts(EditorApp &app)
@@ -540,91 +556,91 @@ int run_editor(EditorApp &app, int argc, char **argv)
     ImGuiViewport *mainViewport = ImGui::GetMainViewport();
     ImVec2 area = mainViewport->WorkPos;
     ImVec2 areaSize = mainViewport->WorkSize;
-    const float statusHeight = 30.0f;
-    const float gap = 8.0f;
-    const float workHeight = areaSize.y - statusHeight - gap * 3.0f;
-    const float rightWidth = app.layoutUnlocked
-        ? std::clamp(areaSize.x * 0.23f, 250.0f, 360.0f)
-        : std::clamp(app.rightPanelWidth, 220.0f, 440.0f);
-    const float centerWidth = areaSize.x - rightWidth - gap * 3.0f;
-    const bool outputVisible = app.outputDrawerOpen;
-    const float drawerHeight = outputVisible ? (app.layoutUnlocked
-        ? std::max(150.0f, workHeight * 0.23f)
-        : std::clamp(app.drawerPanelHeight, 120.0f, 420.0f)) : 0.0f;
-    const float mainHeight = workHeight - drawerHeight - (outputVisible ? gap : 0.0f);
-    const float rightColumnHeight = workHeight;
-    const float rightSplitterHeight = 6.0f;
-    const float rightPanelGap = 8.0f;
-    const float rightAvailable = rightColumnHeight - rightSplitterHeight - rightPanelGap;
-    if (app.rightPanelSplit <= 0.0f) app.rightPanelSplit = rightAvailable * 0.45f;
-    const float outlinerHeight = app.assetDrawerOpen
-        ? std::clamp(app.rightPanelSplit, 140.0f, rightAvailable - 140.0f)
-        : rightColumnHeight;
+    const float statusHeight = 28.0f;
+    const float grabSize = splitter_grab_width();
+    const float contentHeight = std::max(1.0f, areaSize.y - statusHeight);
+    const float contentWidth = areaSize.x;
+    const float outputHeight = app.outputDrawerOpen
+        ? flex_split_extent(contentHeight, app.outputDrawerHeightRatio, 120.0f)
+        : 0.0f;
+    const float paneHeight = contentHeight - outputHeight;
+    const float splitWidthAvailable = std::max(1.0f, contentWidth - grabSize);
+    const float centerWidth = flex_split_extent(splitWidthAvailable,
+        app.horizontalSplitRatio, 260.0f);
+    const float rightWidth = splitWidthAvailable - centerWidth;
+    const float rightAvailable = std::max(1.0f, paneHeight - grabSize);
+    const float outlinerHeight = flex_split_extent(rightAvailable,
+        app.rightColumnSplitRatio, 150.0f);
+    const float assetsHeight = rightAvailable - outlinerHeight;
+    const ImGuiCond layoutCondition = app.layoutUnlocked
+        ? ImGuiCond_FirstUseEver : ImGuiCond_Always;
 
-    // The default editor frame is anchored; explicit splitters adjust only its proportions.
-    ImGuiCond layoutCondition = app.layoutUnlocked ? ImGuiCond_FirstUseEver : ImGuiCond_Always;
     if (app.workspace == Workspace::Scene) {
-      ImGui::SetNextWindowPos({area.x + gap, area.y + gap}, layoutCondition);
-      ImGui::SetNextWindowSize({centerWidth, mainHeight}, layoutCondition);
+      ImGui::SetNextWindowPos(area, layoutCondition);
+      ImGui::SetNextWindowSize({centerWidth, paneHeight}, layoutCondition);
       draw_viewport_panel(app);
     } else if (app.workspace == Workspace::Landscape) {
-      ImGui::SetNextWindowPos({area.x + gap, area.y + gap}, layoutCondition);
-      ImGui::SetNextWindowSize({centerWidth, mainHeight}, layoutCondition);
+      ImGui::SetNextWindowPos(area, layoutCondition);
+      ImGui::SetNextWindowSize({centerWidth, paneHeight}, layoutCondition);
       draw_landscape_panel(app);
     } else {
-      ImGui::SetNextWindowPos({area.x + gap, area.y + gap}, layoutCondition);
-      ImGui::SetNextWindowSize({centerWidth, mainHeight}, layoutCondition);
+      ImGui::SetNextWindowPos(area, layoutCondition);
+      ImGui::SetNextWindowSize({centerWidth, paneHeight}, layoutCondition);
       draw_animation_panel(app);
     }
 
-    draw_layout_splitters(app, area, centerWidth, mainHeight, gap);
-    // The Outliner starts after the splitter's actual right edge plus one panel gap.
-    // Locked panels ignore any stale positions/sizes from imgui.ini.
-    const float outlinerX = outliner_panel_x(area.x, areaSize.x, rightWidth, gap, centerWidth);
-    ImGui::SetNextWindowPos({outlinerX, area.y + gap}, layoutCondition);
-    ImGui::SetNextWindowSize({area.x + areaSize.x - gap - outlinerX, outlinerHeight}, layoutCondition);
+    if (!app.layoutUnlocked) {
+      const float minCenter = 260.0f;
+      const float minRight = 220.0f;
+      const float minHorizontalRatio = splitWidthAvailable <= minCenter + minRight
+          ? 0.5f : minCenter / splitWidthAvailable;
+      const float maxHorizontalRatio = splitWidthAvailable <= minCenter + minRight
+          ? 0.5f : 1.0f - minRight / splitWidthAvailable;
+      draw_hairline_splitter("##viewport_right_splitter",
+          {area.x + centerWidth, area.y},
+          {grabSize, paneHeight}, false, app.horizontalSplitRatio,
+          minHorizontalRatio, maxHorizontalRatio);
+      if (app.assetDrawerOpen) {
+        const float minTopRatio = rightAvailable <= 300.0f
+            ? 0.5f : 150.0f / rightAvailable;
+        draw_hairline_splitter("##outliner_assets_splitter",
+            {area.x + centerWidth + grabSize, area.y + outlinerHeight},
+            {rightWidth, grabSize}, true, app.rightColumnSplitRatio,
+            minTopRatio, 1.0f - minTopRatio);
+      }
+    }
+
+    const float rightX = area.x + centerWidth + grabSize;
+    if (app.assetDrawerOpen) {
+      ImGui::SetNextWindowPos({rightX, area.y}, layoutCondition);
+      ImGui::SetNextWindowSize({rightWidth, outlinerHeight}, layoutCondition);
+    } else {
+      ImGui::SetNextWindowPos({rightX, area.y}, layoutCondition);
+      ImGui::SetNextWindowSize({rightWidth, paneHeight}, layoutCondition);
+    }
     draw_scene_tree_panel(app);
 
-    if (app.showInspectorFallback) {
-      ImGui::SetNextWindowPos({area.x + centerWidth * 0.45f, area.y + mainHeight * 0.12f}, ImGuiCond_FirstUseEver);
-      ImGui::SetNextWindowSize({350.0f, std::min(520.0f, mainHeight - 20.0f)}, ImGuiCond_FirstUseEver);
-      draw_inspector_panel(app);
-    }
-
     if (app.assetDrawerOpen) {
-      const float rightX = outlinerX;
-      const float rightWidthActual = area.x + areaSize.x - gap - rightX;
-      const float splitterY = area.y + gap + outlinerHeight + rightPanelGap * 0.5f;
-      ImGui::SetNextWindowPos({rightX, splitterY - rightSplitterHeight * 0.5f});
-      ImGui::SetNextWindowSizeConstraints({rightWidthActual, rightSplitterHeight},
-                                          {rightWidthActual, rightSplitterHeight});
-      ImGui::SetNextWindowSize({rightWidthActual, rightSplitterHeight});
-      ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-      ImGui::Begin("##outliner_assets_splitter", nullptr,
-          ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove |
-          ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking |
-          ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoFocusOnAppearing);
-      ImGui::InvisibleButton("##right_horizontal_split", {rightWidthActual, rightSplitterHeight});
-      if (ImGui::IsItemActive()) {
-        app.rightPanelSplit = std::clamp(app.rightPanelSplit + ImGui::GetIO().MouseDelta.y,
-                                         140.0f, rightAvailable - 140.0f);
-      }
-      ImGui::End();
-      ImGui::PopStyleVar();
-      const float assetsY = area.y + gap + outlinerHeight + rightSplitterHeight + rightPanelGap;
-      const float assetsHeight = rightColumnHeight - outlinerHeight - rightSplitterHeight - rightPanelGap;
-      ImGui::SetNextWindowPos({rightX, assetsY}, layoutCondition);
-      ImGui::SetNextWindowSize({rightWidthActual, assetsHeight}, layoutCondition);
+      ImGui::SetNextWindowPos({rightX, area.y + outlinerHeight + grabSize}, layoutCondition);
+      ImGui::SetNextWindowSize({rightWidth, assetsHeight}, layoutCondition);
       draw_filesystem_panel(app);
     }
+
     if (app.outputDrawerOpen) {
-      ImGui::SetNextWindowPos({area.x + gap, area.y + mainHeight + gap * 2.0f}, layoutCondition);
-      ImGui::SetNextWindowSize({centerWidth, drawerHeight}, layoutCondition);
+      ImGui::SetNextWindowPos({area.x, area.y + paneHeight}, layoutCondition);
+      ImGui::SetNextWindowSize({contentWidth, outputHeight}, layoutCondition);
       draw_console_panel(app);
     }
 
-    ImGui::SetNextWindowPos({area.x + 8.0f, area.y + areaSize.y - statusHeight - 8.0f});
-    ImGui::SetNextWindowSize({areaSize.x - 16.0f, statusHeight});
+    if (app.showInspectorFallback) {
+      ImGui::SetNextWindowPos({area.x + centerWidth * 0.45f, area.y + paneHeight * 0.12f}, ImGuiCond_FirstUseEver);
+      ImGui::SetNextWindowSize({350.0f, std::min(520.0f, paneHeight - 20.0f)}, ImGuiCond_FirstUseEver);
+      draw_inspector_panel(app);
+    }
+
+
+    ImGui::SetNextWindowPos({area.x, area.y + areaSize.y - statusHeight});
+    ImGui::SetNextWindowSize({areaSize.x, statusHeight});
     ImGui::Begin("Status Bar", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
         ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoBringToFrontOnFocus |
         ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings);
@@ -971,10 +987,19 @@ int editor_self_test()
   check((main_panel_window_flags(true) & ImGuiWindowFlags_NoMove) == 0);
   check((lockedFlags & ImGuiWindowFlags_NoDocking) &&
         (lockedFlags & ImGuiWindowFlags_NoSavedSettings));
-  check(splitter_window_width() == 6.0f);
-  const float testOutlinerX = outliner_panel_x(8.0f, 1920.0f, 300.0f, 8.0f, 1596.0f);
-  const float testSplitterRight = 8.0f + 8.0f + 1596.0f + 4.0f + 3.0f;
-  check(testOutlinerX >= testSplitterRight + 8.0f);
+  check(splitter_grab_width() == 6.0f);
+  check(splitter_hairline_width() == 1.0f);
+  check(clamp_flex_ratio(-0.5f, 0.2f, 0.8f) == 0.2f);
+  check(clamp_flex_ratio(1.5f, 0.2f, 0.8f) == 0.8f);
+  const float wideAvailable = 1920.0f - splitter_grab_width();
+  const float narrowAvailable = 1280.0f - splitter_grab_width();
+  const float widePane = flex_split_extent(wideAvailable, 0.76f, 260.0f);
+  const float narrowPane = flex_split_extent(narrowAvailable, 0.76f, 260.0f);
+  check(std::fabs(widePane / wideAvailable - 0.76f) < 0.001f);
+  check(std::fabs(narrowPane / narrowAvailable - 0.76f) < 0.001f);
+  check(widePane > narrowPane);
+  check(flex_split_extent(500.0f, 0.95f, 180.0f) <= 320.0f + 0.001f);
+  check(flex_split_extent(300.0f, 0.25f, 180.0f) == 150.0f);
   check(gizmo_drag_blocks_camera(true) && !gizmo_drag_blocks_camera(false));
   check(gizmo_hit_axis({2.0f, 8.0f, 7.0f}, 9.0f) == 0);
   check(gizmo_hit_axis({8.0f, 2.0f, 7.0f}, 9.0f) == 1);

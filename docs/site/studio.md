@@ -109,13 +109,12 @@ Inspector to keep it open as a separate movable window.
 
 ## Editor layout and transform gizmos
 
-The main Viewport, right-column Outliner and Assets panels, top menu, and
-bottom bar stay anchored to the editor window by default. Drag the vertical
-divider to change the Viewport / right-column split, or the thin horizontal
-divider between Outliner and Assets to change their heights. Assets no longer
-takes space from the Viewport. Toggle Output Log from the bottom status bar;
-it opens below the Viewport only when requested. Choose **View → Unlock Layout**
-only when you want freely movable panels. Contextual Inspector popovers remain
+The Viewport, Outliner, Assets, and status bar use a flush, proportional
+flex layout by default. Drag the 1 px hairline dividers to resize the Viewport
+against the right column, or Outliner against Assets. Panes scale with the OS
+window while keeping sensible minimum sizes. Assets stays below Outliner;
+the Viewport reaches the status bar unless Output Log is opened from it.
+Choose **View → Unlock Layout** only when you want freely movable panels. Contextual Inspector popovers remain
 independently movable when pinned.
 
 Select an object and choose **Move**, **Rotate**, or **Scale** in the viewport

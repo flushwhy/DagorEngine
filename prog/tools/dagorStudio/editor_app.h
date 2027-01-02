@@ -36,9 +36,9 @@ struct EditorApp {
   bool assetDrawerOpen = true;
   bool outputDrawerOpen = false;
   bool layoutUnlocked = false;
-  float rightPanelWidth = 300.0f;
-  float drawerPanelHeight = 190.0f;
-  float rightPanelSplit = 0.0f;
+  float horizontalSplitRatio = 0.76f;
+  float rightColumnSplitRatio = 0.50f;
+  float outputDrawerHeightRatio = 0.24f;
   bool perspectiveView = true;
   ShadingMode shading = ShadingMode::MatCap;
   MatCapPreset matcapPreset = MatCapPreset::StudioClay;
