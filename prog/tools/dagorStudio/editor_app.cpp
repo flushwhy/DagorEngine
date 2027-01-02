@@ -1,8 +1,13 @@
 #include "editor_app.h"
+#include "gltf_loader.h"
+#include <netImgui/nlohmann_json/json.hpp>
+#include <cstring>
+#include <fstream>
 #include "plugin_registry.h"
 #include "ui_theme.h"
 #include "viewport_helpers.h"
 #include "filesystem_navigation.h"
+#include "city_walk_test.h"
 
 #if defined(FLEEB_PLUGIN_ENET_ENABLED)
 int fleeb_enet_plugin_self_test(int &checks, int &failed);
@@ -62,14 +67,6 @@ void EditorApp::log(const char *fmt, ...)
   va_end(ap);
 }
 
-void EditorApp::output(const char *fmt, ...)
-{
-  va_list ap;
-  va_start(ap, fmt);
-  log_v(outputLogs, fmt, ap);
-  latestLog = outputLogs.back();
-  va_end(ap);
-}
 
 void EditorApp::asset_log(const char *fmt, ...)
 {
@@ -140,6 +137,13 @@ void EditorApp::open_scene(const std::string &file)
     cam.topDown = doc.topDown;
     cam.preset = doc.topDown ? CameraPreset::Top : CameraPreset::Perspective;
     cam.dist = doc.viewDistance;
+    if (std::strstr(file.c_str(), "city_walk_test") != nullptr) {
+      cam.yaw = 0.0f;
+      cam.pitch = 0.10f;
+      cam.topDown = false;
+    }
+    shading = (ShadingMode)doc.shadingMode;
+    matcapPreset = (MatCapPreset)doc.matcapPreset;
     for (int i = 0; i < 3; ++i) cam.target[i] = doc.viewTarget[i];
     animTime = 0;
     animPlaying = animationPreview = false;
@@ -153,7 +157,13 @@ void EditorApp::open_scene(const std::string &file)
 
 void EditorApp::save_scene(const std::string &file)
 {
+  if (playing) {
+    log("save is disabled during Play; stop to save the editor scene");
+    return;
+  }
   std::string err;
+  doc.shadingMode = (int)shading;
+  doc.matcapPreset = (int)matcapPreset;
   doc.topDown = cam.topDown;
   doc.viewDistance = cam.dist;
   for (int i = 0; i < 3; ++i) doc.viewTarget[i] = cam.target[i];
@@ -251,7 +261,77 @@ void EditorApp::advance_animation(float dt)
 
 void EditorApp::launch_game()
 {
-  output("play is not configured for this workspace");
+  if (playing) stop_play();
+  else start_play();
+}
+
+void EditorApp::start_play()
+{
+  if (playing) return;
+  playSnapshot = doc;
+  playCameraSnapshot = cam;
+  playSelectedSnapshot = selected;
+  playDirtySnapshot = sceneDirty;
+  playTransformSnapshot = transform;
+  playWorkspaceSnapshot = workspace;
+  playContextOpenSnapshot = contextInspectorOpen;
+  playContextPinnedSnapshot = contextInspectorPinned;
+  playQuickContextSnapshot = quickContextOpen;
+
+  doc.viewTarget = {cam.target[0], cam.target[1], cam.target[2]};
+  playSession.start(doc, selected);
+  playing = true;
+  cam.dist = 7.0f;
+  cam.pitch = 0.10f;
+  transform = TransformMode::Select;
+  workspace = Workspace::Scene;
+  contextInspectorOpen = contextInspectorPinned = quickContextOpen = false;
+  contextPositionInitialized = false;
+  log("Play started%s", playSession.cameraFallback ? " (camera fallback)" : "");
+#if defined(FLEEB_PLUGIN_ENET_ENABLED)
+  log("Play plugin status: ENet available (compiled in; not activated)");
+#endif
+#if defined(FLEEB_PLUGIN_STEAMAUDIO_ENABLED)
+  log("Play plugin status: Steam Audio available (compiled in; not activated)");
+#endif
+#if defined(FLEEB_PLUGIN_RIVE_ENABLED)
+  log("Play plugin status: Rive available (compiled in; not activated)");
+#endif
+}
+
+void EditorApp::stop_play()
+{
+  if (!playing) return;
+  const float duration = playSession.elapsed;
+  doc = playSnapshot;
+  cam = playCameraSnapshot;
+  selected = playSelectedSnapshot;
+  sceneDirty = playDirtySnapshot;
+  transform = playTransformSnapshot;
+  workspace = playWorkspaceSnapshot;
+  contextInspectorOpen = playContextOpenSnapshot;
+  contextInspectorPinned = playContextPinnedSnapshot;
+  quickContextOpen = playQuickContextSnapshot;
+  playSession.active = false;
+  playing = false;
+  log("Play stopped after %.2fs", duration);
+}
+
+void EditorApp::advance_play(const PlayInput &input, float frameSeconds)
+{
+  if (!playing) return;
+  const float dt = std::clamp(frameSeconds, 0.0f, 0.1f);
+  playSession.step(doc, input, cam.yaw, dt);
+  if (playSession.cameraFallback) {
+    for (int axis = 0; axis < 3; ++axis) cam.target[axis] = doc.viewTarget[axis];
+  } else if (const Node *player = doc.find(playSession.activeNode)) {
+    cam.target[0] = player->pos[0]; cam.target[1] = player->pos[1] + 1.25f; cam.target[2] = player->pos[2];
+  }
+  playSession.frameTimeMs = dt * 1000.0f;
+  if (dt > 0.0001f) {
+    const float instantFps = 1.0f / dt;
+    playSession.fps += (instantFps - playSession.fps) * 0.12f;
+  }
 }
 
 //------------------------------------------------------------ imgui glue ----
@@ -467,6 +547,10 @@ static void handle_shortcuts(EditorApp &app)
   if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_1)) app.workspace = Workspace::Scene;
   if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_2)) app.workspace = Workspace::Landscape;
   if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_3)) app.workspace = Workspace::Animation;
+  if (ImGui::IsKeyPressed(ImGuiKey_Escape) && app.playing) {
+    app.stop_play();
+    return;
+  }
   if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
     if (app.contextInspectorOpen &&
         dismiss_unpinned_context(true, app.contextInspectorPinned))
@@ -499,6 +583,9 @@ int run_editor(EditorApp &app, int argc, char **argv)
   (void)argv;
   SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT | FLAG_WINDOW_HIGHDPI);
   InitWindow(1600, 900, "Fleeb Studio");
+  // Raylib exits on Escape by default. Studio owns Escape for Play/Stop and
+  // popover dismissal, so only the native window close event should quit.
+  SetExitKey(KEY_NULL);
   SetTargetFPS(60);
 
   ImGui::CreateContext();
@@ -549,10 +636,39 @@ int run_editor(EditorApp &app, int argc, char **argv)
     feed_input();
     ImGui::NewFrame();
     handle_shortcuts(app);
+    if (app.playing) {
+      PlayInput input;
+      input.forward = IsKeyDown(KEY_W);
+      input.backward = IsKeyDown(KEY_S);
+      input.left = IsKeyDown(KEY_A);
+      input.right = IsKeyDown(KEY_D);
+      input.jump = IsKeyDown(KEY_SPACE);
+      input.sprint = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
+      app.advance_play(input, io.DeltaTime);
+    }
     app.advance_animation(io.DeltaTime);
 
     app.contextPopupHovered = false;
     draw_top_bar(app);
+    if (app.playing) {
+      ImGuiViewport *viewport = ImGui::GetMainViewport();
+      const float pillWidth = 205.0f;
+      ImGui::SetNextWindowPos({viewport->WorkPos.x + (viewport->WorkSize.x - pillWidth) * 0.5f,
+                               viewport->WorkPos.y + 7.0f});
+      ImGui::SetNextWindowSize({pillWidth, 30.0f});
+      ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 14.0f);
+      ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 5.0f));
+      ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.10f, 0.22f, 0.17f, 0.94f));
+      ImGui::Begin("##play_mode_pill", nullptr, ImGuiWindowFlags_NoDecoration |
+          ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+          ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoFocusOnAppearing);
+      ImGui::TextColored(ImVec4(0.55f, 0.88f, 0.69f, 1.0f), "Playing");
+      ImGui::SameLine();
+      ImGui::TextDisabled("Stop  (Esc / F5)");
+      ImGui::End();
+      ImGui::PopStyleColor();
+      ImGui::PopStyleVar(2);
+    }
     ImGuiViewport *mainViewport = ImGui::GetMainViewport();
     ImVec2 area = mainViewport->WorkPos;
     ImVec2 areaSize = mainViewport->WorkSize;
@@ -675,6 +791,19 @@ int run_editor(EditorApp &app, int argc, char **argv)
     ImGui::SameLine();
     if (StudioTheme::pill_tab("Output Log", app.outputDrawerOpen)) {
       app.outputDrawerOpen = !app.outputDrawerOpen;
+    }
+    if (app.playing) {
+      ImGui::SameLine();
+      const Node *player = app.doc.find(app.playSession.activeNode);
+      if (player) {
+        ImGui::TextDisabled("%.0f FPS  ·  %.2f ms  ·  Heading %.0f°  ·  XYZ %.1f / %.1f / %.1f",
+            app.playSession.fps, app.playSession.frameTimeMs,
+            std::fmod(app.cam.yaw * 180.0f / 3.14159265f + 360.0f, 360.0f),
+            player->pos[0], player->pos[1], player->pos[2]);
+      } else {
+        ImGui::TextDisabled("%.0f FPS  ·  %.1fs  ·  Camera fallback",
+            app.playSession.fps, app.playSession.elapsed);
+      }
     }
     ImGui::SameLine();
     ImGui::PushFont(StudioTheme::mono_font(), 0.0f);
@@ -823,7 +952,7 @@ int run_editor(EditorApp &app, int argc, char **argv)
 int editor_self_test()
 {
   int checks = 0, failed = 0;
-  auto check = [&](bool ok) { ++checks; if (!ok) ++failed; };
+  auto check = [&](bool ok) { ++checks; if (!ok) { ++failed; std::fprintf(stderr, "self-test check %d failed\n", checks); } };
 
   SceneDoc d;
   d.reset();
@@ -850,6 +979,130 @@ int editor_self_test()
   check(ln && ln->name == "Cube" && ln->pos[0] == 5.0f);
   check(loaded.environment.sunElevation == Environment{}.sunElevation);
   check(loaded.find(b) && loaded.find(b)->light.type == "Point");
+  d.find(a)->assetPath = "assets/models/test-cube.glb";
+  d.find(a)->pos[0] = 3.25f; d.find(a)->rot[1] = 42.0f; d.find(a)->scale[2] = 1.75f;
+  check(d.save_json(tmp.string(), &err));
+  check(loaded.load_json(tmp.string(), &err));
+  check(loaded.find(a) && loaded.find(a)->assetPath == "assets/models/test-cube.glb" &&
+        loaded.find(a)->pos[0] == 3.25f && loaded.find(a)->rot[1] == 42.0f && loaded.find(a)->scale[2] == 1.75f);
+
+  // Build a tiny GLB in memory: one indexed triangle with explicit normals.
+  using glbjson = nlohmann::json;
+  std::vector<unsigned char> binary;
+  auto appendFloat=[&](float value) { unsigned char bytes[4]; std::memcpy(bytes,&value,4); binary.insert(binary.end(),bytes,bytes+4); };
+  const float vertices[9]={-1,0,-1, 1,0,-1, 0,2,1};
+  const float normals[9]={0,0,1, 0,0,1, 0,0,1};
+  for(float value:vertices) appendFloat(value);
+  for(float value:normals) appendFloat(value);
+  for (unsigned char value : {0,0,1,0,2,0,0,0}) binary.push_back(value); // u16 indices + chunk padding
+  glbjson glbJson={{"asset",{{"version","2.0"}}},
+    {"buffers",glbjson::array({{{"byteLength",(int)binary.size()}}})},
+    {"bufferViews",glbjson::array({{{"buffer",0},{"byteOffset",0},{"byteLength",36}},{{"buffer",0},{"byteOffset",36},{"byteLength",36}},{{"buffer",0},{"byteOffset",72},{"byteLength",6}}})},
+    {"accessors",glbjson::array({{{"bufferView",0},{"componentType",5126},{"count",3},{"type","VEC3"}},{{"bufferView",1},{"componentType",5126},{"count",3},{"type","VEC3"}},{{"bufferView",2},{"componentType",5123},{"count",3},{"type","SCALAR"}}})},
+    {"meshes",glbjson::array({{{"primitives",glbjson::array({{{"attributes",{{"POSITION",0},{"NORMAL",1}}},{"indices",2}}})}}})}};
+  std::string jsonText=glbJson.dump(); while(jsonText.size()%4) jsonText.push_back(' ');
+  auto appendU32=[](std::vector<unsigned char> &out,uint32_t value) { for(int i=0;i<4;++i) out.push_back((value>>(i*8))&255); };
+  std::vector<unsigned char> glb; appendU32(glb,0x46546c67); appendU32(glb,2); appendU32(glb,12+8+(uint32_t)jsonText.size()+8+(uint32_t)binary.size());
+  appendU32(glb,(uint32_t)jsonText.size()); appendU32(glb,0x4e4f534a); glb.insert(glb.end(),jsonText.begin(),jsonText.end());
+  appendU32(glb,(uint32_t)binary.size()); appendU32(glb,0x004e4942); glb.insert(glb.end(),binary.begin(),binary.end());
+  fs::path glbPath=fs::temp_directory_path()/"dagor_studio_selftest.glb";
+  { std::ofstream file(glbPath,std::ios::binary); file.write((const char*)glb.data(),(std::streamsize)glb.size()); }
+  GltfModel gltfModel; check(load_glb(glbPath.string(),gltfModel,&err));
+  check(gltfModel.meshes.size()==1 && gltfModel.vertex_count()==3 && gltfModel.triangle_count()==1);
+  check(gltfModel.meshes[0].normals.size()==3 && gltfModel.meshes[0].normals[0][2]==1.0f);
+  check(gltfModel.boundsMin[0]==-1.0f && gltfModel.boundsMax[1]==2.0f && gltfModel.boundsMax[2]==1.0f);
+  { std::ofstream bad(glbPath,std::ios::binary); bad.write("glTF",4); }
+  check(!load_glb(glbPath.string(),gltfModel,&err) && err.find("truncated")!=std::string::npos);
+  fs::remove(glbPath);
+  // Both triangles of a flat quad share the same outward face normal.
+  auto crossTest=[](std::array<float,3> a,std::array<float,3> b) { return std::array<float,3>{a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]}; };
+  auto subTest=[](std::array<float,3> a,std::array<float,3> b) { return std::array<float,3>{a[0]-b[0],a[1]-b[1],a[2]-b[2]}; };
+  std::array<float,3> q0{0,0,0},q1{1,0,0},q2{1,1,0},q3{0,1,0};
+  auto faceNormal=crossTest(subTest(q1,q0),subTest(q2,q0));
+  auto secondNormal=crossTest(subTest(q2,q0),subTest(q3,q0));
+  check(faceNormal==secondNormal);
+
+  const std::string appBlk = "templates/minimal_workspace/application.blk";
+  const std::string levelBlk = "templates/minimal_workspace/levels/test.level.blk";
+  DataBlockDocument parsed;
+  check(d.parse_blk(appBlk, parsed, &err) && !parsed.blocks.empty());
+  check(d.parse_blk(levelBlk, parsed, &err));
+  check(d.parse_blk("samples/dngSceneViewer/prog/gameBase/gamedata/templates/lights.blk", parsed, &err) &&
+        parsed.blocks.size() > 10 && parsed.blocks[0].name == "local_light");
+  check(d.parse_blk("samples/dngSceneViewer/prog/gameBase/gamedata/templates/viewer.entities.blk", parsed, &err) &&
+        parsed.blocks.size() > 10);
+  bool hasLevelEntity = false;
+  bool hasTransform = false;
+  std::function<void(const DataBlockNode &)> inspectBlocks = [&](const DataBlockNode &block) {
+    if (block.name == "level" || block.name == "player") hasLevelEntity = true;
+    for (const auto &value : block.values)
+      if (value.name == "transform" || value.name == "base_transform") hasTransform = true;
+    for (const auto &child : block.children) inspectBlocks(child);
+  };
+  for (const auto &block : parsed.blocks) inspectBlocks(block);
+  check(hasLevelEntity && hasTransform);
+  const fs::path malformed = fs::temp_directory_path() / "dagor_studio_bad.blk";
+  { std::ofstream out(malformed); out << "broken {\n value:r=1\n child {\n"; }
+  check(!d.parse_blk(malformed.string(), parsed, &err) && err.find("line 4:") != std::string::npos);
+  fs::remove(malformed);
+  SceneDoc blkScene;
+  blkScene.reset();
+  check(blkScene.import_blk("samples/dngSceneViewer/prog/gameBase/gamedata/templates/lights.blk", &err));
+  bool foundLight = false;
+  for (const Node &node : blkScene.nodes)
+    if (node.name == "local_light" && node.type == "Light") foundLight = true;
+  check(foundLight);
+  bool mappedLightRadius = false;
+  for (const Node &node : blkScene.nodes)
+    if (node.name == "local_light" && node.type == "Light" && node.light.range == 8.0f)
+      mappedLightRadius = true;
+  check(mappedLightRadius);
+  bool mappedLightColor = false;
+  for (const Node &node : blkScene.nodes)
+    if (node.name == "local_light" && node.type == "Light" &&
+        node.light.color[0] > 0.9f && node.light.color[1] > 0.9f)
+      mappedLightColor = true;
+  check(mappedLightColor);
+
+  SceneDoc entityScene;
+  entityScene.reset();
+  check(entityScene.import_blk("samples/dngSceneViewer/prog/gameBase/gamedata/templates/viewer.entities.blk", &err));
+  const Node *levelEntity = nullptr;
+  const Node *playerEntity = nullptr;
+  for (const Node &node : entityScene.nodes) {
+    if (node.name == "level" && node.parent == 1) levelEntity = &node;
+    if (node.name == "player" && node.parent == 1) playerEntity = &node;
+  }
+  check(levelEntity && playerEntity && levelEntity->type == "Entity" &&
+        !levelEntity->props.empty() && !playerEntity->props.empty() &&
+        levelEntity->tags.find("template=\"replicating\"") != std::string::npos);
+  bool playerHasChild = false;
+  for (const Node &node : entityScene.nodes)
+    if (playerEntity && node.parent == playerEntity->id) playerHasChild = true;
+  check(playerHasChild);
+
+  SceneDoc fullState;
+  fullState.reset();
+  const int floorId = fullState.add_node("Floor", "Box", 1);
+  fullState.find(floorId)->scale[0] = 12.0f;
+  fullState.find(floorId)->material = "concrete";
+  const int coverOne = fullState.add_node("Cover One", "Box", floorId);
+  fullState.find(coverOne)->pos[0] = -2.0f;
+  const int coverTwo = fullState.add_node("Cover Two", "Box", floorId);
+  fullState.find(coverTwo)->pos[0] = 2.0f;
+  const int lightId = fullState.add_node("Key Light", "Light", 1);
+  fullState.find(lightId)->light.intensity = 4.25f;
+  fullState.shadingMode = 3;
+  fullState.matcapPreset = 2;
+  check(fullState.save_json(tmp.string(), &err));
+  SceneDoc fullStateLoaded;
+  check(fullStateLoaded.load_json(tmp.string(), &err));
+  check(fullStateLoaded.find(coverOne) && fullStateLoaded.find(coverOne)->parent == floorId &&
+        fullStateLoaded.find(coverTwo) && fullStateLoaded.find(coverTwo)->parent == floorId);
+  check(fullStateLoaded.find(floorId) && fullStateLoaded.find(floorId)->material == "concrete" &&
+        fullStateLoaded.find(floorId)->scale[0] == 12.0f);
+  check(fullStateLoaded.find(lightId) && fullStateLoaded.find(lightId)->light.intensity == 4.25f);
+  check(fullStateLoaded.shadingMode == 3 && fullStateLoaded.matcapPreset == 2);
 
   d.environment.sunElevation = 27.5f;
   d.environment.sunAzimuth = 142.0f;
@@ -902,8 +1155,14 @@ int editor_self_test()
   check(oldScene.load_json(legacy.string(), &err));
   const Node *oldLight = oldScene.find(2);
   check(oldScene.environment.sunIntensity == Environment{}.sunIntensity &&
-        oldScene.environment.tonemap == "ACES" && oldLight && oldLight->light.type == "Point");
+        oldScene.environment.tonemap == "ACES" && oldLight && oldLight->light.type == "Point" &&
+        oldScene.shadingMode == 3 && oldScene.matcapPreset == 0);
   fs::remove(legacy);
+  d.shadingMode = 0;
+  d.matcapPreset = 3;
+  check(d.save_json(tmp.string(), &err));
+  SceneDoc shadingLoaded;
+  check(shadingLoaded.load_json(tmp.string(), &err) && shadingLoaded.shadingMode == 0 && shadingLoaded.matcapPreset == 3);
   fs::remove(tmp);
   fs::remove(tmp.string() + ".height.json");
 
@@ -1138,6 +1397,151 @@ int editor_self_test()
   check(app.doc.height[32 * EditorApp::HM_SIZE + 32] <= h0 + 0.0001f);
   app.animTime = 0.5f;
   check(app.doc.duration > app.animTime);
+
+  SceneDoc playerChoiceScene;
+  playerChoiceScene.reset();
+  const int selectedBox = playerChoiceScene.add_node("Selected Box", "Box");
+  const int namedHero = playerChoiceScene.add_node("Hero", "Box");
+  PlaySession playerChoice;
+  playerChoice.start(playerChoiceScene, selectedBox);
+  check(playerChoice.activeNode == namedHero);
+
+  EditorApp playTest;
+  playTest.doc.reset();
+  const int playerId = playTest.doc.add_node("Player", "Box");
+  Node *player = playTest.doc.find(playerId);
+  player->pos[0] = 1.0f; player->pos[2] = 2.0f;
+  player->rot[1] = 15.0f; player->scale[0] = 1.25f;
+  const float savedPosition[3] = {player->pos[0], player->pos[1], player->pos[2]};
+  const float savedRotation[3] = {player->rot[0], player->rot[1], player->rot[2]};
+  const float savedScale[3] = {player->scale[0], player->scale[1], player->scale[2]};
+  playTest.selected = playerId;
+  playTest.sceneDirty = true;
+  playTest.transform = TransformMode::Translate;
+  playTest.contextInspectorOpen = true;
+  playTest.contextInspectorPinned = true;
+  playTest.start_play();
+  check(playTest.playing && playTest.playSession.active &&
+        playTest.playSession.activeNode == playerId);
+  check(playTest.transform == TransformMode::Select &&
+        !playTest.contextInspectorOpen && !playTest.quickContextOpen);
+  PlayInput drive;
+  drive.forward = true;
+  playTest.advance_play(drive, PlaySession::fixedStep);
+  check(playTest.doc.find(playerId)->pos[2] < savedPosition[2] &&
+        playTest.playSession.elapsed > 0.0f);
+  drive = PlayInput{};
+  drive.jump = true;
+  playTest.advance_play(drive, PlaySession::fixedStep);
+  check(playTest.doc.find(playerId)->pos[1] > 0.0f);
+  drive.jump = false;
+  for (int frame = 0; frame < 120; ++frame)
+    playTest.advance_play(drive, PlaySession::fixedStep);
+  check(playTest.doc.find(playerId)->pos[1] == 0.0f);
+  playTest.stop_play();
+  const Node *restoredPlayer = playTest.doc.find(playerId);
+  check(!playTest.playing && restoredPlayer &&
+        restoredPlayer->pos[0] == savedPosition[0] &&
+        restoredPlayer->pos[1] == savedPosition[1] &&
+        restoredPlayer->pos[2] == savedPosition[2] &&
+        restoredPlayer->rot[0] == savedRotation[0] &&
+        restoredPlayer->rot[1] == savedRotation[1] &&
+        restoredPlayer->rot[2] == savedRotation[2] &&
+        restoredPlayer->scale[0] == savedScale[0] &&
+        restoredPlayer->scale[1] == savedScale[1] &&
+        restoredPlayer->scale[2] == savedScale[2]);
+  check(playTest.sceneDirty && playTest.selected == playerId &&
+        playTest.transform == TransformMode::Translate &&
+        playTest.contextInspectorOpen && playTest.contextInspectorPinned);
+
+  EditorApp emptyPlayTest;
+  emptyPlayTest.doc.reset();
+  emptyPlayTest.cam.target[0] = 3.0f;
+  const std::string emptySceneBeforePlay = emptyPlayTest.doc.to_json();
+  emptyPlayTest.start_play();
+  check(emptyPlayTest.playing && emptyPlayTest.playSession.cameraFallback &&
+        emptyPlayTest.playSession.activeNode == 0);
+  PlayInput cameraMove;
+  cameraMove.forward = true;
+  emptyPlayTest.advance_play(cameraMove, PlaySession::fixedStep);
+  check(emptyPlayTest.doc.viewTarget[2] < 0.0f);
+  emptyPlayTest.stop_play();
+  check(!emptyPlayTest.playing && !emptyPlayTest.sceneDirty &&
+        emptyPlayTest.doc.to_json() == emptySceneBeforePlay &&
+        emptyPlayTest.cam.target[0] == 3.0f);
+
+  SceneDoc city = CityWalk::make_scene();
+  int buildingCount = 0, lampCount = 0; bool street = false, validBounds = true;
+  for (const Node &node : city.nodes) {
+    if (node.name.find("Building ") == 0 && node.name.find("cornice") == std::string::npos && node.name.find("window") == std::string::npos) ++buildingCount;
+    if (node.type == "Light" && node.name.find("Warm streetlamp") == 0) ++lampCount;
+    if (node.name.find("Asphalt intersection") == 0) street = true;
+    for (int axis=0;axis<3;++axis) if (!std::isfinite(node.pos[axis]) || !std::isfinite(node.scale[axis])) validBounds = false;
+  }
+  check(buildingCount == 8 && lampCount == 4 && street && validBounds);
+  auto namedNode = [](const SceneDoc &scene, const std::string &name) -> const Node * {
+    for (const Node &node : scene.nodes) if (node.name == name) return &node;
+    return nullptr;
+  };
+  for (int i=1;i<=8;++i) {
+    const std::string prefix = "Building " + std::to_string(i);
+    const Node *building = namedNode(city, prefix);
+    const Node *cornice = namedNode(city, prefix + " cornice");
+    const Node *window = namedNode(city, prefix + " window band");
+    check(building && cornice && std::fabs((cornice->pos[1]-0.7f*cornice->scale[1]) -
+          (building->pos[1]+0.7f*building->scale[1])) < 0.001f);
+    check(building && window && window->pos[2]-0.7f*window->scale[2] >
+          building->pos[2]+0.7f*building->scale[2]+0.039f);
+  }
+  const Node *asphalt = namedNode(city, "Asphalt intersection");
+  const Node *westWalk = namedNode(city, "West sidewalk");
+  check(asphalt && std::fabs(asphalt->pos[1]+0.7f*asphalt->scale[1]-0.02f)<0.001f);
+  check(westWalk && std::fabs(westWalk->pos[1]-0.7f*westWalk->scale[1]-0.02f)<0.001f &&
+        std::fabs(westWalk->pos[1]+0.7f*westWalk->scale[1]-0.18f)<0.001f);
+  SceneDoc loadedCity;
+  check(loadedCity.load_json("templates/city_walk_test/scene.json", &err) &&
+        loadedCity.nodes.size() >= 35 && loadedCity.find(loadedCity.nodes.back().id) != nullptr);
+  for (int i=1;i<=8;++i) {
+    const std::string prefix = "Building " + std::to_string(i);
+    const Node *building = namedNode(loadedCity, prefix);
+    const Node *cornice = namedNode(loadedCity, prefix + " cornice");
+    const Node *window = namedNode(loadedCity, prefix + " window band");
+    check(building && cornice && std::fabs((cornice->pos[1]-0.7f*cornice->scale[1]) -
+          (building->pos[1]+0.7f*building->scale[1])) < 0.001f);
+    check(building && window && window->pos[2]-0.7f*window->scale[2] >
+          building->pos[2]+0.7f*building->scale[2]+0.039f);
+  }
+  for (const auto &direction : {std::array<float,3>{0,1,0}, {1,0,0}, {0,-1,0}}) {
+    auto color = CityWalk::procedural_sky(direction[0], direction[1], direction[2]);
+    check(std::all_of(color.begin(), color.end(), [](float value) { return std::isfinite(value) && value >= 0 && value <= 1; }));
+  }
+  const fs::path badHdr = fs::temp_directory_path() / "dagor_studio_bad_environment.hdr";
+  { std::ofstream out(badHdr, std::ios::binary); out << "not an hdr"; }
+  std::vector<CityWalk::Rgb> hdrPixels; int hdrWidth=0, hdrHeight=0; std::string hdrError;
+  check(!CityWalk::load_radiance_hdr(badHdr.string(), hdrPixels, hdrWidth, hdrHeight, &hdrError) &&
+        !hdrError.empty() && hdrPixels.empty());
+  fs::remove(badHdr);
+  SceneDoc collisionScene = CityWalk::make_scene();
+  int collisionPlayer = 0;
+  for (const Node &node : collisionScene.nodes) if (node.name == "Player") collisionPlayer=node.id;
+  PlaySession collisionPlay; collisionPlay.start(collisionScene, collisionPlayer);
+  Node *walker = collisionScene.find(collisionPlayer);
+  walker->pos[0] = -13.0f; walker->pos[1] = 0.9f; walker->pos[2] = -6.5f;
+  PlayInput intoWall; intoWall.forward = true; intoWall.right = true;
+  bool collisionStayedOutside = true;
+  for (int frame=0;frame<90;++frame) {
+    collisionPlay.step(collisionScene, intoWall, 0.0f, PlaySession::fixedStep);
+    const Node *probe = collisionScene.find(collisionPlayer);
+    const Node *building = nullptr;
+    for (const Node &node : collisionScene.nodes) if (node.name == "Building 1") building=&node;
+    if (probe && building) {
+      const bool overlapX = probe->pos[0] + 0.38f > building->pos[0] - building->scale[0]*0.7f && probe->pos[0] - 0.38f < building->pos[0] + building->scale[0]*0.7f;
+      const bool overlapZ = probe->pos[2] + 0.38f > building->pos[2] - building->scale[2]*0.7f && probe->pos[2] - 0.38f < building->pos[2] + building->scale[2]*0.7f;
+      if (overlapX && overlapZ) collisionStayedOutside = false;
+    }
+  }
+  const Node *walked = collisionScene.find(collisionPlayer);
+  check(walked && collisionStayedOutside && walked->pos[0] > -13.0f);
 
   std::printf("Fleeb Studio self-test: %s (%d checks)\n", failed ? "FAIL" : "PASS", checks);
   return failed ? 1 : 0;

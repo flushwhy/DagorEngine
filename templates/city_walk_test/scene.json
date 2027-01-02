@@ -1,0 +1,1859 @@
+{
+  "duration": 2.0,
+  "editor_view": {
+    "distance": 32.0,
+    "matcap": 1,
+    "shading": 0,
+    "target": [
+      0.0,
+      1.600000023841858,
+      0.0
+    ],
+    "top_down": false
+  },
+  "environment": {
+    "ambient": {
+      "ground_color": [
+        0.11999999731779099,
+        0.12999999523162842,
+        0.1599999964237213
+      ],
+      "intensity": 0.949999988079071,
+      "sky_color": [
+        0.2800000011920929,
+        0.36000001430511475,
+        0.5199999809265137
+      ]
+    },
+    "exposure": 1.0,
+    "fog": {
+      "color": [
+        0.23999999463558197,
+        0.28999999165534973,
+        0.3799999952316284
+      ],
+      "enabled": true,
+      "end": 105.0,
+      "start": 38.0
+    },
+    "sky": {
+      "horizon": [
+        0.30000001192092896,
+        0.38999998569488525,
+        0.49000000953674316
+      ],
+      "top": [
+        0.054999999701976776,
+        0.0949999988079071,
+        0.1899999976158142
+      ]
+    },
+    "sun": {
+      "azimuth": 42.0,
+      "color": [
+        1.0,
+        0.9200000166893005,
+        0.7799999713897705
+      ],
+      "elevation": 5.0,
+      "intensity": 0.3199999928474426
+    },
+    "tonemap": "ACES"
+  },
+  "events": [],
+  "fps": 30,
+  "next_id": 48,
+  "nodes": [
+    {
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "id": 1,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Root",
+      "parent": 0,
+      "pos": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "tags": "",
+      "type": "Node",
+      "use_color": false,
+      "visible": true
+    },
+    {
+      "color": [
+        0.11999999731779099,
+        0.14000000059604645,
+        0.17000000178813934,
+        1.0
+      ],
+      "id": 2,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Asphalt intersection",
+      "parent": 1,
+      "pos": [
+        0.0,
+        -0.064,
+        0.0
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        7.142857142857143,
+        0.12,
+        7.142857142857143
+      ],
+      "tags": "ground",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.11999999731779099,
+        0.14000000059604645,
+        0.17000000178813934,
+        1.0
+      ],
+      "id": 3,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "North street",
+      "parent": 1,
+      "pos": [
+        0.0,
+        -0.064,
+        -20.0
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        7.142857142857143,
+        0.12,
+        21.42857142857143
+      ],
+      "tags": "ground",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.11999999731779099,
+        0.14000000059604645,
+        0.17000000178813934,
+        1.0
+      ],
+      "id": 4,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "East street",
+      "parent": 1,
+      "pos": [
+        20.0,
+        -0.064,
+        0.0
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        21.42857142857143,
+        0.12,
+        7.142857142857143
+      ],
+      "tags": "ground",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.30000001192092896,
+        0.3100000023841858,
+        0.33000001311302185,
+        1.0
+      ],
+      "id": 5,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "West sidewalk",
+      "parent": 1,
+      "pos": [
+        -7.3,
+        0.1,
+        0.0
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        3.2857142857142856,
+        0.1142857142857143,
+        18.571428571428573
+      ],
+      "tags": "ground",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.30000001192092896,
+        0.3100000023841858,
+        0.33000001311302185,
+        1.0
+      ],
+      "id": 6,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "East sidewalk",
+      "parent": 1,
+      "pos": [
+        7.3,
+        0.1,
+        0.0
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        3.2857142857142856,
+        0.1142857142857143,
+        18.571428571428573
+      ],
+      "tags": "ground",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.30000001192092896,
+        0.3100000023841858,
+        0.33000001311302185,
+        1.0
+      ],
+      "id": 7,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "North sidewalk",
+      "parent": 1,
+      "pos": [
+        0.0,
+        0.1,
+        -7.3
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        7.142857142857143,
+        0.1142857142857143,
+        3.2857142857142856
+      ],
+      "tags": "ground",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.30000001192092896,
+        0.3100000023841858,
+        0.33000001311302185,
+        1.0
+      ],
+      "id": 8,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "South sidewalk",
+      "parent": 1,
+      "pos": [
+        0.0,
+        0.1,
+        7.3
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        7.142857142857143,
+        0.1142857142857143,
+        3.2857142857142856
+      ],
+      "tags": "ground",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.3400000035762787,
+        0.3700000047683716,
+        0.41999998688697815,
+        1.0
+      ],
+      "id": 9,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Building 1",
+      "parent": 1,
+      "pos": [
+        -13.0,
+        3.68,
+        -12.0
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        5.0,
+        5.0,
+        7.0
+      ],
+      "tags": "solid building",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.5199999809265137,
+        0.5199999809265137,
+        0.5,
+        1.0
+      ],
+      "id": 10,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Building 1 cornice",
+      "parent": 1,
+      "pos": [
+        -13.0,
+        7.306,
+        -12.0
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        5.2,
+        0.18,
+        7.28
+      ],
+      "tags": "architecture",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.12999999523162842,
+        0.20000000298023224,
+        0.27000001072883606,
+        1.0
+      ],
+      "id": 11,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Building 1 window band",
+      "parent": 1,
+      "pos": [
+        -13.0,
+        4.18,
+        -7.032000000000001
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        4.1,
+        0.18,
+        0.04
+      ],
+      "tags": "architecture",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.38999998569488525,
+        0.3499999940395355,
+        0.3199999928474426,
+        1.0
+      ],
+      "id": 12,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Building 2",
+      "parent": 1,
+      "pos": [
+        13.0,
+        5.079999999999999,
+        -13.0
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        5.0,
+        7.0,
+        6.0
+      ],
+      "tags": "solid building",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.5199999809265137,
+        0.5199999809265137,
+        0.5,
+        1.0
+      ],
+      "id": 13,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Building 2 cornice",
+      "parent": 1,
+      "pos": [
+        13.0,
+        10.105999999999998,
+        -13.0
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        5.2,
+        0.18,
+        6.24
+      ],
+      "tags": "architecture",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.12999999523162842,
+        0.20000000298023224,
+        0.27000001072883606,
+        1.0
+      ],
+      "id": 14,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Building 2 window band",
+      "parent": 1,
+      "pos": [
+        13.0,
+        5.579999999999999,
+        -8.732000000000001
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        4.1,
+        0.18,
+        0.04
+      ],
+      "tags": "architecture",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.2800000011920929,
+        0.3400000035762787,
+        0.4000000059604645,
+        1.0
+      ],
+      "id": 15,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Building 3",
+      "parent": 1,
+      "pos": [
+        -14.0,
+        2.98,
+        2.0
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        5.0,
+        4.0,
+        8.0
+      ],
+      "tags": "solid building",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.5199999809265137,
+        0.5199999809265137,
+        0.5,
+        1.0
+      ],
+      "id": 16,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Building 3 cornice",
+      "parent": 1,
+      "pos": [
+        -14.0,
+        5.906,
+        2.0
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        5.2,
+        0.18,
+        8.32
+      ],
+      "tags": "architecture",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.12999999523162842,
+        0.20000000298023224,
+        0.27000001072883606,
+        1.0
+      ],
+      "id": 17,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Building 3 window band",
+      "parent": 1,
+      "pos": [
+        -14.0,
+        3.48,
+        7.667999999999999
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        4.1,
+        0.18,
+        0.04
+      ],
+      "tags": "architecture",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.4000000059604645,
+        0.4000000059604645,
+        0.3700000047683716,
+        1.0
+      ],
+      "id": 18,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Building 4",
+      "parent": 1,
+      "pos": [
+        14.0,
+        4.379999999999999,
+        3.0
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        5.0,
+        6.0,
+        7.0
+      ],
+      "tags": "solid building",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.5199999809265137,
+        0.5199999809265137,
+        0.5,
+        1.0
+      ],
+      "id": 19,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Building 4 cornice",
+      "parent": 1,
+      "pos": [
+        14.0,
+        8.705999999999998,
+        3.0
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        5.2,
+        0.18,
+        7.28
+      ],
+      "tags": "architecture",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.12999999523162842,
+        0.20000000298023224,
+        0.27000001072883606,
+        1.0
+      ],
+      "id": 20,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Building 4 window band",
+      "parent": 1,
+      "pos": [
+        14.0,
+        4.879999999999999,
+        7.967999999999999
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        4.1,
+        0.18,
+        0.04
+      ],
+      "tags": "architecture",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.3400000035762787,
+        0.3199999928474426,
+        0.36000001430511475,
+        1.0
+      ],
+      "id": 21,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Building 5",
+      "parent": 1,
+      "pos": [
+        -11.0,
+        5.779999999999999,
+        16.0
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        6.0,
+        8.0,
+        6.0
+      ],
+      "tags": "solid building",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.5199999809265137,
+        0.5199999809265137,
+        0.5,
+        1.0
+      ],
+      "id": 22,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Building 5 cornice",
+      "parent": 1,
+      "pos": [
+        -11.0,
+        11.505999999999998,
+        16.0
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        6.24,
+        0.18,
+        6.24
+      ],
+      "tags": "architecture",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.12999999523162842,
+        0.20000000298023224,
+        0.27000001072883606,
+        1.0
+      ],
+      "id": 23,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Building 5 window band",
+      "parent": 1,
+      "pos": [
+        -11.0,
+        6.279999999999999,
+        20.268
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        4.92,
+        0.18,
+        0.04
+      ],
+      "tags": "architecture",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.3100000023841858,
+        0.3799999952316284,
+        0.38999998569488525,
+        1.0
+      ],
+      "id": 24,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Building 6",
+      "parent": 1,
+      "pos": [
+        10.0,
+        3.68,
+        16.0
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        6.0,
+        5.0,
+        6.0
+      ],
+      "tags": "solid building",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.5199999809265137,
+        0.5199999809265137,
+        0.5,
+        1.0
+      ],
+      "id": 25,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Building 6 cornice",
+      "parent": 1,
+      "pos": [
+        10.0,
+        7.306,
+        16.0
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        6.24,
+        0.18,
+        6.24
+      ],
+      "tags": "architecture",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.12999999523162842,
+        0.20000000298023224,
+        0.27000001072883606,
+        1.0
+      ],
+      "id": 26,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Building 6 window band",
+      "parent": 1,
+      "pos": [
+        10.0,
+        4.18,
+        20.268
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        4.92,
+        0.18,
+        0.04
+      ],
+      "tags": "architecture",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.36000001430511475,
+        0.3400000035762787,
+        0.3100000023841858,
+        1.0
+      ],
+      "id": 27,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Building 7",
+      "parent": 1,
+      "pos": [
+        -25.0,
+        3.68,
+        -7.0
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        5.0,
+        5.0,
+        8.0
+      ],
+      "tags": "solid building",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.5199999809265137,
+        0.5199999809265137,
+        0.5,
+        1.0
+      ],
+      "id": 28,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Building 7 cornice",
+      "parent": 1,
+      "pos": [
+        -25.0,
+        7.306,
+        -7.0
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        5.2,
+        0.18,
+        8.32
+      ],
+      "tags": "architecture",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.12999999523162842,
+        0.20000000298023224,
+        0.27000001072883606,
+        1.0
+      ],
+      "id": 29,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Building 7 window band",
+      "parent": 1,
+      "pos": [
+        -25.0,
+        4.18,
+        -1.3320000000000003
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        4.1,
+        0.18,
+        0.04
+      ],
+      "tags": "architecture",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.28999999165534973,
+        0.3400000035762787,
+        0.4000000059604645,
+        1.0
+      ],
+      "id": 30,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Building 8",
+      "parent": 1,
+      "pos": [
+        25.0,
+        4.379999999999999,
+        -7.0
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        5.0,
+        6.0,
+        8.0
+      ],
+      "tags": "solid building",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.5199999809265137,
+        0.5199999809265137,
+        0.5,
+        1.0
+      ],
+      "id": 31,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Building 8 cornice",
+      "parent": 1,
+      "pos": [
+        25.0,
+        8.705999999999998,
+        -7.0
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        5.2,
+        0.18,
+        8.32
+      ],
+      "tags": "architecture",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.12999999523162842,
+        0.20000000298023224,
+        0.27000001072883606,
+        1.0
+      ],
+      "id": 32,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Building 8 window band",
+      "parent": 1,
+      "pos": [
+        25.0,
+        4.879999999999999,
+        -1.3320000000000003
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        4.1,
+        0.18,
+        0.04
+      ],
+      "tags": "architecture",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.1599999964237213,
+        0.17000000178813934,
+        0.1899999976158142,
+        1.0
+      ],
+      "id": 33,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Lamp post 1",
+      "parent": 1,
+      "pos": [
+        -8.0,
+        2.299999952316284,
+        -8.0
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.09000000357627869,
+        2.299999952316284,
+        0.09000000357627869
+      ],
+      "tags": "prop",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "id": 34,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "light": {
+        "color": [
+          1.0,
+          0.550000011920929,
+          0.2800000011920929
+        ],
+        "intensity": 5.0,
+        "range": 13.0,
+        "spot_angle": 45.0,
+        "type": "Point"
+      },
+      "material": "default",
+      "name": "Warm streetlamp 1",
+      "parent": 1,
+      "pos": [
+        -8.0,
+        4.5,
+        -8.0
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "tags": "",
+      "type": "Light",
+      "use_color": false,
+      "visible": true
+    },
+    {
+      "color": [
+        0.1599999964237213,
+        0.17000000178813934,
+        0.1899999976158142,
+        1.0
+      ],
+      "id": 35,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Lamp post 2",
+      "parent": 1,
+      "pos": [
+        8.0,
+        2.299999952316284,
+        -8.0
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.09000000357627869,
+        2.299999952316284,
+        0.09000000357627869
+      ],
+      "tags": "prop",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "id": 36,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "light": {
+        "color": [
+          1.0,
+          0.550000011920929,
+          0.2800000011920929
+        ],
+        "intensity": 5.0,
+        "range": 13.0,
+        "spot_angle": 45.0,
+        "type": "Point"
+      },
+      "material": "default",
+      "name": "Warm streetlamp 2",
+      "parent": 1,
+      "pos": [
+        8.0,
+        4.5,
+        -8.0
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "tags": "",
+      "type": "Light",
+      "use_color": false,
+      "visible": true
+    },
+    {
+      "color": [
+        0.1599999964237213,
+        0.17000000178813934,
+        0.1899999976158142,
+        1.0
+      ],
+      "id": 37,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Lamp post 3",
+      "parent": 1,
+      "pos": [
+        -8.0,
+        2.299999952316284,
+        8.0
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.09000000357627869,
+        2.299999952316284,
+        0.09000000357627869
+      ],
+      "tags": "prop",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "id": 38,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "light": {
+        "color": [
+          1.0,
+          0.550000011920929,
+          0.2800000011920929
+        ],
+        "intensity": 5.0,
+        "range": 13.0,
+        "spot_angle": 45.0,
+        "type": "Point"
+      },
+      "material": "default",
+      "name": "Warm streetlamp 3",
+      "parent": 1,
+      "pos": [
+        -8.0,
+        4.5,
+        8.0
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "tags": "",
+      "type": "Light",
+      "use_color": false,
+      "visible": true
+    },
+    {
+      "color": [
+        0.1599999964237213,
+        0.17000000178813934,
+        0.1899999976158142,
+        1.0
+      ],
+      "id": 39,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Lamp post 4",
+      "parent": 1,
+      "pos": [
+        8.0,
+        2.299999952316284,
+        8.0
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.09000000357627869,
+        2.299999952316284,
+        0.09000000357627869
+      ],
+      "tags": "prop",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "id": 40,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "light": {
+        "color": [
+          1.0,
+          0.550000011920929,
+          0.2800000011920929
+        ],
+        "intensity": 5.0,
+        "range": 13.0,
+        "spot_angle": 45.0,
+        "type": "Point"
+      },
+      "material": "default",
+      "name": "Warm streetlamp 4",
+      "parent": 1,
+      "pos": [
+        8.0,
+        4.5,
+        8.0
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "tags": "",
+      "type": "Light",
+      "use_color": false,
+      "visible": true
+    },
+    {
+      "color": [
+        0.3799999952316284,
+        0.25,
+        0.15000000596046448,
+        1.0
+      ],
+      "id": 41,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Crate A",
+      "parent": 1,
+      "pos": [
+        -4.0,
+        0.6499999761581421,
+        -5.0
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.6499999761581421,
+        0.6499999761581421,
+        0.6499999761581421
+      ],
+      "tags": "prop",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.3799999952316284,
+        0.25,
+        0.15000000596046448,
+        1.0
+      ],
+      "id": 42,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Crate B",
+      "parent": 1,
+      "pos": [
+        4.0,
+        0.6499999761581421,
+        5.0
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.6499999761581421,
+        0.6499999761581421,
+        0.6499999761581421
+      ],
+      "tags": "prop",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.25,
+        0.28999999165534973,
+        0.3199999928474426,
+        1.0
+      ],
+      "id": 43,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Bollard 1",
+      "parent": 1,
+      "pos": [
+        -5.800000190734863,
+        0.6499999761581421,
+        8.699999809265137
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.18000000715255737,
+        0.6499999761581421,
+        0.18000000715255737
+      ],
+      "tags": "prop",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.25,
+        0.28999999165534973,
+        0.3199999928474426,
+        1.0
+      ],
+      "id": 44,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Bollard 2",
+      "parent": 1,
+      "pos": [
+        -4.900000095367432,
+        0.6499999761581421,
+        8.699999809265137
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.18000000715255737,
+        0.6499999761581421,
+        0.18000000715255737
+      ],
+      "tags": "prop",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.25,
+        0.28999999165534973,
+        0.3199999928474426,
+        1.0
+      ],
+      "id": 45,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Bollard 3",
+      "parent": 1,
+      "pos": [
+        -4.0,
+        0.6499999761581421,
+        8.699999809265137
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.18000000715255737,
+        0.6499999761581421,
+        0.18000000715255737
+      ],
+      "tags": "prop",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        0.25,
+        0.28999999165534973,
+        0.3199999928474426,
+        1.0
+      ],
+      "id": 46,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Bollard 4",
+      "parent": 1,
+      "pos": [
+        -3.1000003814697266,
+        0.6499999761581421,
+        8.699999809265137
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        0.18000000715255737,
+        0.6499999761581421,
+        0.18000000715255737
+      ],
+      "tags": "prop",
+      "type": "Box",
+      "use_color": true,
+      "visible": true
+    },
+    {
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "id": 47,
+      "keys": [
+        [],
+        [],
+        []
+      ],
+      "material": "default",
+      "name": "Player",
+      "parent": 1,
+      "pos": [
+        0.0,
+        0.8999999761581421,
+        2.0
+      ],
+      "props": [],
+      "rot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "tags": "player",
+      "type": "Capsule",
+      "use_color": false,
+      "visible": true
+    }
+  ],
+  "version": 2,
+  "view_target": [
+    0.0,
+    1.6,
+    -10.0
+  ],
+  "view_distance": 17.0,
+  "top_down": false
+}
