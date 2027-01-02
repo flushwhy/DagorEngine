@@ -35,6 +35,7 @@ bool (*dgs_assertion_handler)(bool, const char *, int, const char *, const char 
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <string>
 #include <vector>
 
