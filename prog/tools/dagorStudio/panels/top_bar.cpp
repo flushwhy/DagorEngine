@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <string>
 
 void draw_top_bar(EditorApp &app)
@@ -18,15 +19,28 @@ void draw_top_bar(EditorApp &app)
     if (ImGui::MenuItem("Open", "Ctrl+O")) app.open_scene(app.scenePath);
     if (ImGui::MenuItem("Save", "Ctrl+S")) app.save_scene(app.scenePath);
     ImGui::Separator();
-    if (ImGui::MenuItem("Import .level.blk (stub)")) {
-      std::string path = app.scenePath;
-      size_t dot = path.rfind('.');
-      if (dot != std::string::npos) path = path.substr(0, dot) + ".blk";
-      std::string error;
-      if (app.doc.import_blk(path, &error)) {
-        app.asset_log("imported stub %s (%d nodes)", path.c_str(), (int)app.doc.nodes.size());
-        app.log("import stub: %s", path.c_str());
-      } else app.asset_log("import failed: %s", error.c_str());
+    if (ImGui::MenuItem("Import selected .blk")) {
+      if (app.selectedBlkPath.empty()) {
+        namespace fs = std::filesystem;
+        const fs::path levels = fs::path(app.projectDir) / "levels";
+        std::error_code error;
+        if (fs::exists(levels, error)) {
+          for (const auto &entry : fs::directory_iterator(levels, error)) {
+            if (entry.is_regular_file() && entry.path().filename().string().find(".level.blk") != std::string::npos) {
+              app.selectedBlkPath = entry.path().string();
+              break;
+            }
+          }
+        }
+      }
+      if (app.selectedBlkPath.empty()) app.log("select a .blk file in Assets first, or add a *.level.blk under project/levels");
+      else {
+        std::string error;
+        if (app.doc.import_blk(app.selectedBlkPath, &error)) {
+          app.sceneDirty = true;
+          app.asset_log("imported DataBlock %s", app.selectedBlkPath.c_str());
+        } else app.log("DataBlock import failed: %s", error.c_str());
+      }
     }
     ImGui::EndMenu();
   }
@@ -83,7 +97,7 @@ void draw_top_bar(EditorApp &app)
     ImGui::EndPopup();
   }
   ImGui::SameLine();
-  if (ImGui::Button("Play")) app.launch_game();
+  if (ImGui::Button(app.playing ? "Stop" : "Play")) app.launch_game();
   ImGui::SameLine();
   ImGui::TextColored(app.sceneDirty ? ImVec4(0.88f, 0.69f, 0.38f, 1.0f)
                                     : ImVec4(0.48f, 0.73f, 0.66f, 1.0f),

@@ -16,7 +16,6 @@ int main(int argc, char **argv)
     if (!std::strcmp(argv[i], "--project") && i + 1 < argc) {
       app.projectDir = argv[++i];
       app.fsDir = app.projectDir;
-      std::snprintf(app.projectPath, sizeof(app.projectPath), "%s", app.projectDir.c_str());
       char scene[sizeof(app.scenePath)];
       std::snprintf(scene, sizeof(scene), "%s/scene.json", app.projectDir.c_str());
       std::snprintf(app.scenePath, sizeof(app.scenePath), "%s", scene);

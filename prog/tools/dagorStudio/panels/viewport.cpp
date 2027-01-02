@@ -452,7 +452,7 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
     app.cam.pitch = orbit[1];
   }
 
-  if (actions.fly) {
+  if (!app.playing && actions.fly) {
     float forward = (ImGui::IsKeyDown(ImGuiKey_W) ? 1.0f : 0.0f) -
                     (ImGui::IsKeyDown(ImGuiKey_S) ? 1.0f : 0.0f);
     float right = (ImGui::IsKeyDown(ImGuiKey_D) ? 1.0f : 0.0f) -
@@ -462,7 +462,7 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
     auto movement = camera_fly_delta(app.cam.yaw, app.cam.pitch, app.cam.flySpeed,
         forward, right, vertical, io.DeltaTime, io.KeyShift);
     for (int axis = 0; axis < 3; ++axis) app.cam.target[axis] += movement[axis];
-  } else if (actions.keyboardInput && !input.rightDown) {
+  } else if (!app.playing && actions.keyboardInput && !input.rightDown) {
     float forward = (ImGui::IsKeyDown(ImGuiKey_W) ? 1.0f : 0.0f) -
                     (ImGui::IsKeyDown(ImGuiKey_S) ? 1.0f : 0.0f);
     float right = (ImGui::IsKeyDown(ImGuiKey_D) ? 1.0f : 0.0f) -
@@ -849,7 +849,7 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
     };
     static Drag drag;
     Node *selected = app.doc.find(app.selected);
-    bool showGizmo = app.workspace == Workspace::Scene && app.transform != TransformMode::Select &&
+    bool showGizmo = !app.playing && app.workspace == Workspace::Scene && app.transform != TransformMode::Select &&
                      selected && selected->id != 1;
     V origin{};
     if (showGizmo) origin = {selected->pos[0], selected->pos[1], selected->pos[2]};
@@ -859,7 +859,7 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
       axis = draw_gizmo(dl, project, origin, app.transform, mouse,
                         drag.active ? drag.axis : -1, view.scale, direction);
 
-    if (!drag.active && hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+    if (!app.playing && !drag.active && hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
         !io.KeyAlt && !io.KeyShift) {
       if (axis >= 0 && showGizmo) {
         const float *values = app.transform == TransformMode::Translate ? selected->pos :
@@ -915,7 +915,7 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
       }
     }
 
-    if (app.workspace == Workspace::Scene && drag.active &&
+    if (!app.playing && app.workspace == Workspace::Scene && drag.active &&
         ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
       Node *object = app.doc.find(drag.node);
       if (object) {
@@ -943,40 +943,42 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
   }
   dl->PopClipRect();
 
-  // Camera-aligned orientation cube: the projected world axes rotate with the view.
-  ImVec2 cubeCenter(pos.x + size.x - 43.0f, pos.y + 43.0f);
-  const float cubeScale = 19.0f;
-  ImVec2 projectedOrigin = project({0, 0, 0});
-  V axes[3] = {{1,0,0}, {0,1,0}, {0,0,1}};
-  const ImU32 axisColors[] = {IM_COL32(224, 91, 98, 255),
-                              IM_COL32(105, 205, 127, 255),
-                              IM_COL32(100, 151, 232, 255)};
-  ImVec2 projected[3];
-  for (int axis = 0; axis < 3; ++axis) {
-    float depth = 0.0f;
-    ImVec2 point = project(axes[axis], &depth);
-    (void)depth;
-    float dx = point.x - projectedOrigin.x;
-    float dy = point.y - projectedOrigin.y;
-    float length = std::max(0.001f, std::hypot(dx, dy));
-    projected[axis] = ImVec2(cubeCenter.x + dx / length * cubeScale,
-                             cubeCenter.y + dy / length * cubeScale);
-  }
-  dl->AddCircleFilled(cubeCenter, 26.0f, IM_COL32(15, 20, 27, 218), 32);
-  dl->AddCircle(cubeCenter, 26.0f, IM_COL32(143, 166, 190, 145), 32, 1.0f);
-  for (int axis = 0; axis < 3; ++axis) {
-    ImVec2 end(projected[axis].x, projected[axis].y);
-    dl->AddLine(cubeCenter, end, axisColors[axis], 2.6f);
-    dl->AddCircleFilled(end, 4.5f, axisColors[axis], 16);
-    const char labels[] = {'X', 'Y', 'Z'};
-    dl->AddText(ImVec2(end.x + 4.0f, end.y - 6.0f), axisColors[axis],
-                &labels[axis], &labels[axis] + 1);
+  if (!app.playing) {
+    // Camera-aligned orientation cube: the projected world axes rotate with the view.
+    ImVec2 cubeCenter(pos.x + size.x - 43.0f, pos.y + 43.0f);
+    const float cubeScale = 19.0f;
+    ImVec2 projectedOrigin = project({0, 0, 0});
+    V axes[3] = {{1,0,0}, {0,1,0}, {0,0,1}};
+    const ImU32 axisColors[] = {IM_COL32(224, 91, 98, 255),
+                                IM_COL32(105, 205, 127, 255),
+                                IM_COL32(100, 151, 232, 255)};
+    ImVec2 projected[3];
+    for (int axis = 0; axis < 3; ++axis) {
+      float depth = 0.0f;
+      ImVec2 point = project(axes[axis], &depth);
+      (void)depth;
+      float dx = point.x - projectedOrigin.x;
+      float dy = point.y - projectedOrigin.y;
+      float length = std::max(0.001f, std::hypot(dx, dy));
+      projected[axis] = ImVec2(cubeCenter.x + dx / length * cubeScale,
+                               cubeCenter.y + dy / length * cubeScale);
+    }
+    dl->AddCircleFilled(cubeCenter, 26.0f, IM_COL32(15, 20, 27, 218), 32);
+    dl->AddCircle(cubeCenter, 26.0f, IM_COL32(143, 166, 190, 145), 32, 1.0f);
+    for (int axis = 0; axis < 3; ++axis) {
+      ImVec2 end(projected[axis].x, projected[axis].y);
+      dl->AddLine(cubeCenter, end, axisColors[axis], 2.6f);
+      dl->AddCircleFilled(end, 4.5f, axisColors[axis], 16);
+      const char labels[] = {'X', 'Y', 'Z'};
+      dl->AddText(ImVec2(end.x + 4.0f, end.y - 6.0f), axisColors[axis],
+                  &labels[axis], &labels[axis] + 1);
+    }
   }
 }
 
 void draw_viewport_context_inspector(EditorApp &app)
 {
-  if (!app.contextInspectorOpen || app.workspace == Workspace::Landscape) return;
+  if (app.playing || !app.contextInspectorOpen || app.workspace == Workspace::Landscape) return;
 
   ImVec2 desired = app.contextInspectorPinned && app.contextPositionInitialized
       ? app.contextPosition : ImVec2(app.contextAnchor.x + 14.0f, app.contextAnchor.y + 14.0f);
@@ -1019,7 +1021,7 @@ void draw_viewport_context_inspector(EditorApp &app)
 
 void draw_quick_context(EditorApp &app)
 {
-  if (!app.quickContextOpen || app.workspace == Workspace::Landscape) return;
+  if (app.playing || !app.quickContextOpen || app.workspace == Workspace::Landscape) return;
   ImVec2 desired(app.contextAnchor.x + 12.0f, app.contextAnchor.y + 12.0f);
   ImVec2 position = clamp_popup_position(desired, {220.0f, 250.0f},
                                          app.viewportMin, app.viewportMax);
@@ -1065,6 +1067,7 @@ void draw_quick_context(EditorApp &app)
 
 void draw_viewport_toolbar(EditorApp &app)
 {
+  if (app.playing) return;
   const char *labels[] = {"Select", "Move", "Rotate", "Scale"};
   const char *tooltips[] = {"Select objects", "Move selected objects", "Rotate selected objects",
                             "Scale selected objects"};
@@ -1121,8 +1124,11 @@ void draw_viewport_toolbar(EditorApp &app)
   ImGui::SetNextItemWidth(92.0f);
   if (ImGui::BeginCombo("##shading_mode", shadingNames[shadingIndex])) {
     for (int index = 0; index < IM_ARRAYSIZE(shadingNames); ++index) {
-      if (ImGui::Selectable(shadingNames[index], shadingIndex == index))
+      if (ImGui::Selectable(shadingNames[index], shadingIndex == index)) {
         app.shading = (ShadingMode)index;
+        app.doc.shadingMode = index;
+        app.sceneDirty = true;
+      }
     }
     ImGui::EndCombo();
   }
@@ -1133,8 +1139,11 @@ void draw_viewport_toolbar(EditorApp &app)
     ImGui::SetNextItemWidth(138.0f);
     if (ImGui::BeginCombo("##matcap_preset", presetNames[preset])) {
       for (int index = 0; index < IM_ARRAYSIZE(presetNames); ++index)
-        if (ImGui::Selectable(presetNames[index], preset == index))
+        if (ImGui::Selectable(presetNames[index], preset == index)) {
           app.matcapPreset = (MatCapPreset)index;
+          app.doc.matcapPreset = index;
+          app.sceneDirty = true;
+        }
       ImGui::EndCombo();
     }
   }
