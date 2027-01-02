@@ -1,4 +1,6 @@
 #include "editor_app.h"
+#include "city_walk_test.h"
+#include <filesystem>
 #include "material_palette.h"
 #include "ui_theme.h"
 #include "viewport_helpers.h"
@@ -7,11 +9,57 @@
 #include <cmath>
 #include <cstdio>
 #include <vector>
+#include <raylib.h>
+#include <rlgl.h>
+#include <string>
 
 namespace {
 using V = std::array<float, 3>;
 bool viewportGizmoDragActive = false;
 constexpr float pi = 3.14159265358979323846f;
+struct SkyCache {
+  bool checked = false;
+  int width = 0, height = 0;
+  std::vector<CityWalk::Rgb> pixels;
+};
+CityWalk::Rgb sample_sky(float x, float y, float z)
+{
+  static SkyCache cache;
+  if (!cache.checked) {
+    cache.checked = true;
+    const std::filesystem::path folder = "templates/minimal_workspace/assets/hdri";
+    std::error_code error;
+    if (std::filesystem::exists(folder, error)) {
+      for (const auto &entry : std::filesystem::directory_iterator(folder, error)) {
+        if (error || !entry.is_regular_file()) continue;
+        const std::string extension = entry.path().extension().string();
+        if (extension == ".hdr" || extension == ".HDR") {
+          std::string message;
+          if (!CityWalk::load_radiance_hdr(entry.path().string(), cache.pixels,
+                                           cache.width, cache.height, &message))
+            std::fprintf(stderr, "Studio HDRI: %s (%s); using procedural twilight sky\n",
+                         entry.path().string().c_str(), message.c_str());
+          else break;
+        } else if (extension == ".png" || extension == ".jpg" || extension == ".jpeg" || extension == ".bmp") {
+          Image image = LoadImage(entry.path().string().c_str());
+          if (image.data && image.width > 0 && image.height > 0) {
+            cache.width = image.width; cache.height = image.height;
+            cache.pixels.resize((size_t)cache.width * cache.height);
+            for (int py=0;py<cache.height;++py) for (int px=0;px<cache.width;++px) {
+              Color c = GetImageColor(image, px, py);
+              cache.pixels[(size_t)py*cache.width+px] = {c.r/255.0f,c.g/255.0f,c.b/255.0f};
+            }
+            UnloadImage(image);
+            break;
+          }
+          if (image.data) UnloadImage(image);
+          std::fprintf(stderr, "Studio HDRI: cannot decode panoramic image %s; using procedural twilight sky\n", entry.path().string().c_str());
+        }
+      }
+    }
+  }
+  return CityWalk::sample_equirectangular(cache.pixels, cache.width, cache.height, x, y, z);
+}
 struct View {
   ImVec2 center;
   float scale, cy, sy, cp, sp;
@@ -29,7 +77,7 @@ struct View {
   }
 };
 struct Face { V a, b, c; ImU32 color; };
-struct DrawFace { ImVec2 a, b, c; float depth; ImU32 color; bool ground; };
+struct DrawFace { ImVec2 a, b, c; float da, db, dc, depth; ImU32 color; bool ground; };
 V subtract(V a, V b) { return {a[0]-b[0],a[1]-b[1],a[2]-b[2]}; }
 float dot(V a, V b) { return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]; }
 V cross(V a, V b) { return {a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]}; }
@@ -149,13 +197,24 @@ void backdrop(ImDrawList *drawList, ImVec2 position, ImVec2 size, const Environm
               env.groundColor[1] * 0.28f + 0.05f,
               env.groundColor[2] * 0.28f + 0.055f};
 
-  float middleY = position.y + size.y * 0.54f;
-  drawList->AddRectFilledMultiColor(
-      position, {position.x + size.x, middleY},
-      color(top), color(top), color(middle), color(middle));
-  drawList->AddRectFilledMultiColor(
-      {position.x, middleY}, {position.x + size.x, position.y + size.y},
-      color(middle), color(middle), color(bottom), color(bottom));
+  // Equirectangular procedural environment: sample a panoramic direction per
+  // strip so the horizon glow and soft dusk lobe move naturally with the view.
+  for (int strip = 0; strip < 32; ++strip) {
+    const float t = (strip + 0.5f) / 32.0f;
+    const float elevation = (0.5f - t) * 1.35f;
+    const float y = std::sin(elevation);
+    const float y0 = position.y + size.y * strip / 32.0f;
+    const float y1 = position.y + size.y * (strip + 1) / 32.0f;
+    for (int column = 0; column < 48; ++column) {
+      const float azimuth = ((column + 0.5f) / 48.0f - 0.5f) * 2.0f * pi;
+      const auto sample = sample_sky(std::cos(elevation) * std::cos(azimuth), y,
+                                     std::cos(elevation) * std::sin(azimuth));
+      const float x0 = position.x + size.x * column / 48.0f;
+      const float x1 = position.x + size.x * (column + 1) / 48.0f;
+      drawList->AddRectFilled({x0, y0}, {x1, y1}, color(sample));
+    }
+  }
+  (void)top; (void)middle; (void)bottom;
 }
 
 ImU32 shade_primitive_face(ImU32 base, V normal)
@@ -250,7 +309,8 @@ bool show_helper(const EditorApp &app, const Node &n)
 }
 bool ground_material(const Node &n)
 {
-  return n.type=="Plane" || n.material=="floor" || n.material=="stone_tile" ||
+  return n.type=="Plane" || n.tags.find("ground")!=std::string::npos ||
+    n.material=="floor" || n.material=="stone_tile" ||
     n.material=="courtyard_stone" || n.material=="cobble" || n.material=="water";
 }
 bool casts_shadow(const Node &n)
@@ -262,7 +322,9 @@ void queue_face(std::vector<DrawFace> &out, const View &v, V a, V b, V c, ImU32 
 {
   float da,db,dc;
   ImVec2 pa=v.project(a,&da), pb=v.project(b,&db), pc=v.project(c,&dc);
-  out.push_back({pa,pb,pc,(da+db+dc)/3,col,ground});
+  // Smaller view-depth values are farther away. Each triangle is sorted
+  // back-to-front; tagged ground is kept beneath the contact-shadow pass.
+  out.push_back({pa,pb,pc,da,db,dc,(da+db+dc)/3,col,ground});
 }
 template <class Project>
 int draw_gizmo(ImDrawList *dl, Project project, V origin, TransformMode mode, ImVec2 mouse,
@@ -437,13 +499,17 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
   input.shiftDown = io.KeyShift;
   input.hasWheel = io.MouseWheel != 0.0f;
   CameraInputActions actions = camera_input_actions(input);
+  if (app.playing && hovered && ImGui::IsMouseDown(ImGuiMouseButton_Right)) {
+    app.cam.yaw -= io.MouseDelta.x * 0.0045f;
+    app.cam.pitch = std::clamp(app.cam.pitch - io.MouseDelta.y * 0.0045f, -1.25f, 1.25f);
+  }
   if (gizmo_drag_blocks_camera(viewportGizmoDragActive)) {
     actions.orbit = actions.pan = actions.zoomDrag = actions.wheelZoom = false;
     actions.keyboardInput = actions.fly = false;
   }
 
   ImVec2 mouse = ImGui::GetMousePos();
-  if (!app.cam.topDown && actions.orbit &&
+  if (!app.playing && !app.cam.topDown && actions.orbit &&
       (ImGui::IsMouseDragging(ImGuiMouseButton_Right) ||
        (input.leftDown && input.altDown && ImGui::IsMouseDragging(ImGuiMouseButton_Left)))) {
     ImVec2 drag = io.MouseDelta;
@@ -452,7 +518,7 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
     app.cam.pitch = orbit[1];
   }
 
-  if (actions.fly) {
+  if (!app.playing && actions.fly) {
     float forward = (ImGui::IsKeyDown(ImGuiKey_W) ? 1.0f : 0.0f) -
                     (ImGui::IsKeyDown(ImGuiKey_S) ? 1.0f : 0.0f);
     float right = (ImGui::IsKeyDown(ImGuiKey_D) ? 1.0f : 0.0f) -
@@ -462,7 +528,7 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
     auto movement = camera_fly_delta(app.cam.yaw, app.cam.pitch, app.cam.flySpeed,
         forward, right, vertical, io.DeltaTime, io.KeyShift);
     for (int axis = 0; axis < 3; ++axis) app.cam.target[axis] += movement[axis];
-  } else if (actions.keyboardInput && !input.rightDown) {
+  } else if (!app.playing && actions.keyboardInput && !input.rightDown) {
     float forward = (ImGui::IsKeyDown(ImGuiKey_W) ? 1.0f : 0.0f) -
                     (ImGui::IsKeyDown(ImGuiKey_S) ? 1.0f : 0.0f);
     float right = (ImGui::IsKeyDown(ImGuiKey_D) ? 1.0f : 0.0f) -
@@ -530,6 +596,8 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
   }
   else backdrop(dl,pos,size,app.doc.environment);
   std::vector<DrawFace> faces;
+  const bool cityWalkScene = std::strstr(app.scenePath, "city_walk_test") != nullptr;
+  const bool drawReferenceGrid = app.showGrid && !app.playing && !cityWalkScene;
   if (landscape) {
     for (int z=0;z<63;++z) for (int x=0;x<63;++x) {
       V a=terrain_point(app,x,z), b=terrain_point(app,x+1,z), c=terrain_point(app,x+1,z+1), d=terrain_point(app,x,z+1);
@@ -552,7 +620,7 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
         {d[0]-app.cam.target[0],d[1]-app.cam.target[1],d[2]-app.cam.target[2]},col);
     }
   } else {
-    if (app.showGrid) {
+    if (drawReferenceGrid) {
     float gridX=std::floor(app.cam.target[0]/2)*2, gridZ=std::floor(app.cam.target[2]/2)*2;
     for (int i=-36;i<=36;++i) for (int j=-36;j<36;++j) {
       auto gridLine=[&](V a,V b) {
@@ -604,9 +672,9 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
       }
     }
   }
-  std::sort(faces.begin(),faces.end(),[](const DrawFace &a,const DrawFace &b){
-    if (a.ground!=b.ground) return a.ground;
-    return a.depth<b.depth;
+  std::stable_sort(faces.begin(),faces.end(),[](const DrawFace &a,const DrawFace &b){
+    if (a.ground != b.ground) return a.ground;
+    return a.depth < b.depth;
   });
   ImDrawListFlags savedFlags = dl->Flags;
   dl->Flags &= ~ImDrawListFlags_AntiAliasedFill;
@@ -616,9 +684,61 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
     if ((landscape && app.terrainWire) || app.shading == ShadingMode::Wireframe)
       dl->AddTriangle(f.a,f.b,f.c,IM_COL32(170,190,205,175),0.9f);
   };
-  size_t firstObject=0;
-  while (firstObject<faces.size() && faces[firstObject].ground) drawFace(faces[firstObject++]);
-  if (app.showGrid && app.cam.topDown && !landscape) {
+  size_t firstObject = 0;
+  if (cityWalkScene && app.shading != ShadingMode::Wireframe) {
+    const int rasterWidth = std::clamp((int)size.x, 1, 1600);
+    const int rasterHeight = std::clamp((int)size.y, 1, 1000);
+    std::vector<Color> pixels((size_t)rasterWidth * rasterHeight, Color{0,0,0,0});
+    std::vector<float> depthBuffer((size_t)rasterWidth * rasterHeight, -1.0e30f);
+    auto depthKey = [&](float depth) {
+      return app.perspectiveView && !app.cam.topDown
+          ? 1.0f / std::max(0.001f, app.cam.dist - depth) : depth;
+    };
+    for (const DrawFace &face : faces) {
+      // Perspective projection has a camera plane at viewDepth == distance.
+      // Discard triangles crossing/behind it rather than clamping their scale;
+      // clamping makes rear buildings explode into long diagonal screen slivers.
+      if (app.perspectiveView && !app.cam.topDown &&
+          (face.da >= app.cam.dist - 0.05f || face.db >= app.cam.dist - 0.05f ||
+           face.dc >= app.cam.dist - 0.05f)) continue;
+      const float ax=face.a.x-pos.x, ay=face.a.y-pos.y;
+      const float bx=face.b.x-pos.x, by=face.b.y-pos.y;
+      const float cx=face.c.x-pos.x, cy=face.c.y-pos.y;
+      const float area=(bx-ax)*(cy-ay)-(by-ay)*(cx-ax);
+      if (std::fabs(area)<0.0001f) continue;
+      const int minX=std::clamp((int)std::floor(std::min({ax,bx,cx})),0,rasterWidth-1);
+      const int maxX=std::clamp((int)std::ceil(std::max({ax,bx,cx})),0,rasterWidth-1);
+      const int minY=std::clamp((int)std::floor(std::min({ay,by,cy})),0,rasterHeight-1);
+      const int maxY=std::clamp((int)std::ceil(std::max({ay,by,cy})),0,rasterHeight-1);
+      const float za=depthKey(face.da), zb=depthKey(face.db), zc=depthKey(face.dc);
+      const Color color={(unsigned char)(face.color&255), (unsigned char)((face.color>>8)&255),
+                         (unsigned char)((face.color>>16)&255), (unsigned char)((face.color>>24)&255)};
+      for (int py=minY;py<=maxY;++py) for (int px=minX;px<=maxX;++px) {
+        const float x=px+0.5f, y=py+0.5f;
+        const float wa=((bx-x)*(cy-y)-(by-y)*(cx-x))/area;
+        const float wb=((cx-x)*(ay-y)-(cy-y)*(ax-x))/area;
+        const float wc=1.0f-wa-wb;
+        if (wa < -0.0001f || wb < -0.0001f || wc < -0.0001f) continue;
+        const float depth=wa*za+wb*zb+wc*zc;
+        const size_t index=(size_t)py*rasterWidth+px;
+        if (depth <= depthBuffer[index]) continue;
+        depthBuffer[index]=depth; pixels[index]=color;
+      }
+    }
+    static unsigned int cityTexture=0;
+    static int textureWidth=0, textureHeight=0;
+    if (cityTexture && (textureWidth!=rasterWidth || textureHeight!=rasterHeight)) {
+      rlUnloadTexture(cityTexture); cityTexture=0;
+    }
+    if (!cityTexture) {
+      cityTexture=rlLoadTexture(pixels.data(),rasterWidth,rasterHeight,PIXELFORMAT_UNCOMPRESSED_R8G8B8A8,1);
+      textureWidth=rasterWidth; textureHeight=rasterHeight;
+    } else rlUpdateTexture(cityTexture,0,0,rasterWidth,rasterHeight,PIXELFORMAT_UNCOMPRESSED_R8G8B8A8,pixels.data());
+    if (cityTexture) dl->AddImage((ImTextureID)(intptr_t)cityTexture,pos,{pos.x+size.x,pos.y+size.y});
+  } else {
+    while (firstObject < faces.size() && faces[firstObject].ground) drawFace(faces[firstObject++]);
+  }
+  if (drawReferenceGrid && app.cam.topDown && !landscape) {
     float gx=std::floor(app.cam.target[0]), gz=std::floor(app.cam.target[2]);
     for (int i=-30;i<=30;++i) {
       ImU32 col=IM_COL32(150,165,172,(i%5==0)?58:27);
@@ -626,7 +746,7 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
       dl->AddLine(project({gx-30,0,gz+i}),project({gx+30,0,gz+i}),col,1);
     }
   }
-  if (!landscape) {
+  if (!landscape && !cityWalkScene) {
     dl->AddLine(project({-8,0,0}), project({8,0,0}), IM_COL32(196,116,112,72), 1.25f);
     dl->AddLine(project({0,0,-8}), project({0,0,8}), IM_COL32(112,158,205,72), 1.25f);
     // A single feathered footprint per eligible object, drawn over the floor.
@@ -669,7 +789,8 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
       }
     }
   }
-  for (size_t i=firstObject;i<faces.size();++i) drawFace(faces[i]);
+  if (!cityWalkScene || app.shading == ShadingMode::Wireframe)
+    for (size_t i=firstObject;i<faces.size();++i) drawFace(faces[i]);
   dl->Flags = savedFlags;
   if (!landscape) {
     for (const Node &base : app.doc.nodes) {
@@ -849,7 +970,7 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
     };
     static Drag drag;
     Node *selected = app.doc.find(app.selected);
-    bool showGizmo = app.workspace == Workspace::Scene && app.transform != TransformMode::Select &&
+    bool showGizmo = !app.playing && app.workspace == Workspace::Scene && app.transform != TransformMode::Select &&
                      selected && selected->id != 1;
     V origin{};
     if (showGizmo) origin = {selected->pos[0], selected->pos[1], selected->pos[2]};
@@ -859,7 +980,7 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
       axis = draw_gizmo(dl, project, origin, app.transform, mouse,
                         drag.active ? drag.axis : -1, view.scale, direction);
 
-    if (!drag.active && hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+    if (!app.playing && !drag.active && hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
         !io.KeyAlt && !io.KeyShift) {
       if (axis >= 0 && showGizmo) {
         const float *values = app.transform == TransformMode::Translate ? selected->pos :
@@ -915,7 +1036,7 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
       }
     }
 
-    if (app.workspace == Workspace::Scene && drag.active &&
+    if (!app.playing && app.workspace == Workspace::Scene && drag.active &&
         ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
       Node *object = app.doc.find(drag.node);
       if (object) {
@@ -943,40 +1064,42 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
   }
   dl->PopClipRect();
 
-  // Camera-aligned orientation cube: the projected world axes rotate with the view.
-  ImVec2 cubeCenter(pos.x + size.x - 43.0f, pos.y + 43.0f);
-  const float cubeScale = 19.0f;
-  ImVec2 projectedOrigin = project({0, 0, 0});
-  V axes[3] = {{1,0,0}, {0,1,0}, {0,0,1}};
-  const ImU32 axisColors[] = {IM_COL32(224, 91, 98, 255),
-                              IM_COL32(105, 205, 127, 255),
-                              IM_COL32(100, 151, 232, 255)};
-  ImVec2 projected[3];
-  for (int axis = 0; axis < 3; ++axis) {
-    float depth = 0.0f;
-    ImVec2 point = project(axes[axis], &depth);
-    (void)depth;
-    float dx = point.x - projectedOrigin.x;
-    float dy = point.y - projectedOrigin.y;
-    float length = std::max(0.001f, std::hypot(dx, dy));
-    projected[axis] = ImVec2(cubeCenter.x + dx / length * cubeScale,
-                             cubeCenter.y + dy / length * cubeScale);
-  }
-  dl->AddCircleFilled(cubeCenter, 26.0f, IM_COL32(15, 20, 27, 218), 32);
-  dl->AddCircle(cubeCenter, 26.0f, IM_COL32(143, 166, 190, 145), 32, 1.0f);
-  for (int axis = 0; axis < 3; ++axis) {
-    ImVec2 end(projected[axis].x, projected[axis].y);
-    dl->AddLine(cubeCenter, end, axisColors[axis], 2.6f);
-    dl->AddCircleFilled(end, 4.5f, axisColors[axis], 16);
-    const char labels[] = {'X', 'Y', 'Z'};
-    dl->AddText(ImVec2(end.x + 4.0f, end.y - 6.0f), axisColors[axis],
-                &labels[axis], &labels[axis] + 1);
+  if (!app.playing) {
+    // Camera-aligned orientation cube: the projected world axes rotate with the view.
+    ImVec2 cubeCenter(pos.x + size.x - 43.0f, pos.y + 43.0f);
+    const float cubeScale = 19.0f;
+    ImVec2 projectedOrigin = project({0, 0, 0});
+    V axes[3] = {{1,0,0}, {0,1,0}, {0,0,1}};
+    const ImU32 axisColors[] = {IM_COL32(224, 91, 98, 255),
+                                IM_COL32(105, 205, 127, 255),
+                                IM_COL32(100, 151, 232, 255)};
+    ImVec2 projected[3];
+    for (int axis = 0; axis < 3; ++axis) {
+      float depth = 0.0f;
+      ImVec2 point = project(axes[axis], &depth);
+      (void)depth;
+      float dx = point.x - projectedOrigin.x;
+      float dy = point.y - projectedOrigin.y;
+      float length = std::max(0.001f, std::hypot(dx, dy));
+      projected[axis] = ImVec2(cubeCenter.x + dx / length * cubeScale,
+                               cubeCenter.y + dy / length * cubeScale);
+    }
+    dl->AddCircleFilled(cubeCenter, 26.0f, IM_COL32(15, 20, 27, 218), 32);
+    dl->AddCircle(cubeCenter, 26.0f, IM_COL32(143, 166, 190, 145), 32, 1.0f);
+    for (int axis = 0; axis < 3; ++axis) {
+      ImVec2 end(projected[axis].x, projected[axis].y);
+      dl->AddLine(cubeCenter, end, axisColors[axis], 2.6f);
+      dl->AddCircleFilled(end, 4.5f, axisColors[axis], 16);
+      const char labels[] = {'X', 'Y', 'Z'};
+      dl->AddText(ImVec2(end.x + 4.0f, end.y - 6.0f), axisColors[axis],
+                  &labels[axis], &labels[axis] + 1);
+    }
   }
 }
 
 void draw_viewport_context_inspector(EditorApp &app)
 {
-  if (!app.contextInspectorOpen || app.workspace == Workspace::Landscape) return;
+  if (app.playing || !app.contextInspectorOpen || app.workspace == Workspace::Landscape) return;
 
   ImVec2 desired = app.contextInspectorPinned && app.contextPositionInitialized
       ? app.contextPosition : ImVec2(app.contextAnchor.x + 14.0f, app.contextAnchor.y + 14.0f);
@@ -1019,7 +1142,7 @@ void draw_viewport_context_inspector(EditorApp &app)
 
 void draw_quick_context(EditorApp &app)
 {
-  if (!app.quickContextOpen || app.workspace == Workspace::Landscape) return;
+  if (app.playing || !app.quickContextOpen || app.workspace == Workspace::Landscape) return;
   ImVec2 desired(app.contextAnchor.x + 12.0f, app.contextAnchor.y + 12.0f);
   ImVec2 position = clamp_popup_position(desired, {220.0f, 250.0f},
                                          app.viewportMin, app.viewportMax);
@@ -1065,6 +1188,7 @@ void draw_quick_context(EditorApp &app)
 
 void draw_viewport_toolbar(EditorApp &app)
 {
+  if (app.playing) return;
   const char *labels[] = {"Select", "Move", "Rotate", "Scale"};
   const char *tooltips[] = {"Select objects", "Move selected objects", "Rotate selected objects",
                             "Scale selected objects"};
@@ -1121,8 +1245,11 @@ void draw_viewport_toolbar(EditorApp &app)
   ImGui::SetNextItemWidth(92.0f);
   if (ImGui::BeginCombo("##shading_mode", shadingNames[shadingIndex])) {
     for (int index = 0; index < IM_ARRAYSIZE(shadingNames); ++index) {
-      if (ImGui::Selectable(shadingNames[index], shadingIndex == index))
+      if (ImGui::Selectable(shadingNames[index], shadingIndex == index)) {
         app.shading = (ShadingMode)index;
+        app.doc.shadingMode = index;
+        app.sceneDirty = true;
+      }
     }
     ImGui::EndCombo();
   }
@@ -1133,8 +1260,11 @@ void draw_viewport_toolbar(EditorApp &app)
     ImGui::SetNextItemWidth(138.0f);
     if (ImGui::BeginCombo("##matcap_preset", presetNames[preset])) {
       for (int index = 0; index < IM_ARRAYSIZE(presetNames); ++index)
-        if (ImGui::Selectable(presetNames[index], preset == index))
+        if (ImGui::Selectable(presetNames[index], preset == index)) {
           app.matcapPreset = (MatCapPreset)index;
+          app.doc.matcapPreset = index;
+          app.sceneDirty = true;
+        }
       ImGui::EndCombo();
     }
   }

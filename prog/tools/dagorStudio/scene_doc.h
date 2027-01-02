@@ -1,4 +1,5 @@
 #pragma once
+#include "datablock_parser.h"
 #include <array>
 #include <string>
 #include <utility>
@@ -68,6 +69,8 @@ struct SceneState {
   bool topDown = false;
   std::array<float, 3> viewTarget{0, 0, 0};
   float viewDistance = 24;
+  int shadingMode = 3;
+  int matcapPreset = 0;
 };
 
 struct SceneDoc : SceneState {
@@ -89,4 +92,5 @@ struct SceneDoc : SceneState {
   bool save_json(const std::string &file, std::string *err = nullptr);
   bool load_json(const std::string &file, std::string *err = nullptr);
   bool import_blk(const std::string &file, std::string *err = nullptr);
+  bool parse_blk(const std::string &file, DataBlockDocument &document, std::string *err = nullptr) const;
 };

@@ -137,3 +137,39 @@ and a subtle Fresnel rim to help objects sit clearly in the scene.
 ### Neutral charcoal theme and status
 
 Studio uses a calm matte-charcoal interface with restrained blue selection accents, soft mint scene markers, and sky-blue asset folders. The bottom status strip shows compact error and warning count pills beside the save state.
+
+
+## Embedded Play mode
+
+Press **Play** or **F5** to run the current scene inside Studio. Studio snapshots
+SceneDoc in memory before starting; the saved scene file is never changed by
+runtime movement. A named Player, Hero, or Character is bound first, then the
+selected object or first scene object. Empty scenes use a gentle camera-move
+fallback. Use **W/A/S/D** to move, **Space** to jump, and **Shift** to sprint.
+The simulation advances at a fixed 60 Hz with simple gravity and a Y=0 ground
+plane. Saving is disabled while Play is active. Press **Stop**, **Esc**, or **F5**
+again to end the session. Stop restores the exact editor scene, selection, dirty
+state, and camera from the snapshot.
+
+## Dagor DataBlock files and viewport state
+
+The Assets panel opens `.blk` files in a read-only structured preview. The
+preview shows nested blocks and typed values, reports parse errors with a line
+number, and offers **Import to Scene** for level, entity, and light files.
+File → Import selected `.blk` imports the last selected file, or the first
+`*.level.blk` found under the project's `levels/` folder.
+
+Studio uses a small C++20 text DataBlock reader in its standalone target. It
+handles nested blocks, typed parameters, quoted names and strings, comments,
+and common array/matrix values. It does not resolve Dagor `import` directives
+or expand ECS templates; those source references remain visible in the preview.
+
+SceneDoc JSON stores the viewport shading mode and MatCap preset with the
+editor view. Older scenes default to MatCap with Studio Clay.
+
+
+## City Walk Test
+
+Open **File → Open Demo → City Walk Test** for a dusk city block with an intersection, raised sidewalks, eight building masses, warm streetlamps, and street props. Press **F5** (or Play) to enter the walk test. Use **WASD** to walk, **Shift** to sprint, **Space** to jump, and hold **right mouse** while moving the mouse to turn. Press **Esc** or **F5** to stop. The Play status bar shows FPS, frame time, heading, and player position.
+
+Custom Radiance RGBE `.hdr` maps or panoramic `.png`, `.jpg`, `.jpeg`, and `.bmp` images can be placed in `templates/minimal_workspace/assets/hdri/`; the built-in twilight panorama remains the fallback when no valid file is present. Keep large HDR assets outside Git unless they are intentionally small and licensed for redistribution.
