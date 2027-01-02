@@ -40,3 +40,19 @@ workflow. It is not intended to replace Blender's modeling and content tools.
 - Keep names and actions clear.
 - Avoid dense layouts.
 - Follow the [Fleeb Studio style guide](https://github.com/flushwhy/DagorEngine/blob/main/prog/tools/dagorStudio/STYLE_GUIDE.md).
+
+## Viewport camera controls
+
+Use these controls while the pointer is over the viewport:
+
+- **RMB drag** — look around.
+- **Hold RMB + W/A/S/D** — fly forward, left, back, and right.
+- **Hold RMB + Q/E** — fly down and up.
+- **Shift** — move faster while flying.
+- **MMB drag** — orbit around the scene.
+- **Shift + MMB drag** — pan the view.
+- **Scroll wheel** — zoom in or out.
+
+Adjust **Fly speed** in the viewport toolbar to change movement speed. Camera
+input stays inside the viewport, so the floating Inspector and Outliner remain
+available for normal clicks and text input.
