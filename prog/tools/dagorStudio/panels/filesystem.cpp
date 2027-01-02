@@ -2,6 +2,7 @@
 #include "viewport_helpers.h"
 #include "ui_theme.h"
 #include "filesystem_navigation.h"
+#include "gltf_loader.h"
 
 #include <algorithm>
 #include <cctype>
@@ -137,10 +138,12 @@ void draw_filesystem_panel(EditorApp &app)
   }
 
   bool openBlkPreview = false;
+  bool openGltfPreview = false;
   for (const std::string &file : files) {
     if (!matches_search(file)) continue;
     const fs::path full = fs::path(app.fsDir) / file;
-    const std::string ext = full.extension().string();
+    std::string ext = full.extension().string();
+    std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return (char)std::tolower(c); });
     const ImVec4 *tint = &StudioTheme::tokens().mesh;
     const char *kind = "MESH";
     if (ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".tga") {
@@ -156,6 +159,13 @@ void draw_filesystem_panel(EditorApp &app)
     }
     draw_row(file, kind, *tint, [&]() {
       if (ext == ".json") app.open_scene(full.string());
+      else if (ext == ".glb") {
+        app.selectedGltfPath = full.string();
+        app.gltfPreviewError.clear();
+        if (!load_glb(app.selectedGltfPath, app.gltfPreview, &app.gltfPreviewError))
+          app.log("GLB preview failed: %s", app.gltfPreviewError.c_str());
+        openGltfPreview = true;
+      }
       else if (ext == ".blk") {
         app.selectedBlkPath = full.string();
         app.blkPreviewError.clear();
@@ -166,6 +176,41 @@ void draw_filesystem_panel(EditorApp &app)
       }
       else app.asset_log("selected %s", file.c_str());
     });
+  }
+  if (openGltfPreview) ImGui::OpenPopup("gltf_mesh_preview");
+  if (ImGui::BeginPopup("gltf_mesh_preview")) {
+    ImGui::TextUnformatted(app.selectedGltfPath.c_str());
+    ImGui::Separator();
+    if (!app.gltfPreviewError.empty()) {
+      ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.30f, 1.0f), "%s", app.gltfPreviewError.c_str());
+    } else {
+      ImGui::Text("Meshes: %zu", app.gltfPreview.meshes.size());
+      ImGui::Text("Vertices: %zu", app.gltfPreview.vertex_count());
+      ImGui::Text("Triangles: %zu", app.gltfPreview.triangle_count());
+      ImGui::Text("Bounds: (%.3f, %.3f, %.3f) to (%.3f, %.3f, %.3f)",
+          app.gltfPreview.boundsMin[0], app.gltfPreview.boundsMin[1], app.gltfPreview.boundsMin[2],
+          app.gltfPreview.boundsMax[0], app.gltfPreview.boundsMax[1], app.gltfPreview.boundsMax[2]);
+    }
+    ImGui::Separator();
+    ImGui::BeginDisabled(!app.gltfPreviewError.empty());
+    if (ImGui::Button("Import to Scene")) {
+      app.doc.snapshot();
+      const int id = app.doc.add_node(fs::path(app.selectedGltfPath).stem().string(), "Mesh");
+      Node *node = app.doc.find(id);
+      node->assetPath = app.selectedGltfPath;
+      for (int axis=0; axis<3; ++axis) {
+        const float center=(app.gltfPreview.boundsMin[axis]+app.gltfPreview.boundsMax[axis])*0.5f;
+        const float half=std::max(0.001f,(app.gltfPreview.boundsMax[axis]-app.gltfPreview.boundsMin[axis])*0.5f);
+        node->pos[axis]=center; node->scale[axis]=half/0.7f;
+      }
+      app.selected=id; app.sceneDirty=true;
+      app.asset_log("imported GLB %s", node->assetPath.c_str());
+      ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button("Close")) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
   }
   if (openBlkPreview) ImGui::OpenPopup("datablock_preview");
   if (ImGui::BeginPopup("datablock_preview")) {

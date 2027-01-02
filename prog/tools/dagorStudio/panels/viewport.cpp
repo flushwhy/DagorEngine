@@ -1,5 +1,6 @@
 #include "editor_app.h"
 #include "city_walk_test.h"
+#include "gltf_loader.h"
 #include <filesystem>
 #include "material_palette.h"
 #include "ui_theme.h"
@@ -12,6 +13,7 @@
 #include <raylib.h>
 #include <rlgl.h>
 #include <string>
+#include <unordered_map>
 
 namespace {
 using V = std::array<float, 3>;
@@ -76,7 +78,7 @@ struct View {
     return project_viewport_point(center, viewScale, cy, sy, cp, sp, point, depth);
   }
 };
-struct Face { V a, b, c; ImU32 color; };
+struct Face { V a, b, c; ImU32 color; V flatNormal{0,0,0}; V shadeCenter{0,0,0}; };
 struct DrawFace { ImVec2 a, b, c; float da, db, dc, depth; ImU32 color; bool ground; };
 V subtract(V a, V b) { return {a[0]-b[0],a[1]-b[1],a[2]-b[2]}; }
 float dot(V a, V b) { return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]; }
@@ -245,8 +247,12 @@ void add_box(std::vector<Face> &faces, V lo, V hi, ImU32 color)
   for (int i = 0; i < 8; ++i) p[i] = {i & 1 ? hi[0] : lo[0], i & 2 ? hi[1] : lo[1], i & 4 ? hi[2] : lo[2]};
   const int quads[][4] = {{0,1,3,2},{4,6,7,5},{0,4,5,1},{2,3,7,6},{0,2,6,4},{1,5,7,3}};
   for (auto &q : quads) {
-    faces.push_back({p[q[0]],p[q[1]],p[q[2]],color});
-    faces.push_back({p[q[0]],p[q[2]],p[q[3]],color});
+    V normal = normalized(cross(subtract(p[q[1]], p[q[0]]), subtract(p[q[2]], p[q[0]])));
+    V center={(p[q[0]][0]+p[q[1]][0]+p[q[2]][0]+p[q[3]][0])*0.25f,
+              (p[q[0]][1]+p[q[1]][1]+p[q[2]][1]+p[q[3]][1])*0.25f,
+              (p[q[0]][2]+p[q[1]][2]+p[q[2]][2]+p[q[3]][2])*0.25f};
+    faces.push_back({p[q[0]],p[q[1]],p[q[2]],color,normal,center});
+    faces.push_back({p[q[0]],p[q[2]],p[q[3]],color,normal,center});
   }
 }
 V sphere(float lat, float lon, bool capsule)
@@ -281,6 +287,19 @@ std::vector<Face> proxy(const Node &n)
     add_box(f, {-0.65f,-0.45f,-0.5f}, {0.65f,0.45f,0.5f}, col);
     V p[] = {{-0.7f,-0.5f,1},{0.7f,-0.5f,1},{0.7f,0.5f,1},{-0.7f,0.5f,1}};
     for (int i = 0; i < 4; ++i) f.push_back({{0,0,0.4f},p[i],p[(i+1)%4],col});
+  } else if (n.type == "Mesh" && !n.assetPath.empty()) {
+    static std::unordered_map<std::string, GltfModel> cache;
+    auto found=cache.find(n.assetPath);
+    if(found==cache.end()) { GltfModel model; std::string error; if(load_glb(n.assetPath,model,&error)) found=cache.emplace(n.assetPath,std::move(model)).first; }
+    if(found!=cache.end()) for(const auto &mesh:found->second.meshes) {
+      auto color=[&]() { return IM_COL32(byte(rgba[0]*mesh.baseColor[0]),byte(rgba[1]*mesh.baseColor[1]),byte(rgba[2]*mesh.baseColor[2]),byte(rgba[3]*mesh.baseColor[3])); }();
+      for(size_t i=0;i+2<mesh.indices.size();i+=3) {
+        V points[3]; V normal{0,0,0};
+        for(int k=0;k<3;++k) { const auto &v=mesh.positions[mesh.indices[i+k]]; for(int axis=0;axis<3;++axis) { float center=(found->second.boundsMin[axis]+found->second.boundsMax[axis])*0.5f; float half=std::max(0.0001f,(found->second.boundsMax[axis]-found->second.boundsMin[axis])*0.5f); points[k][axis]=(v[axis]-center)/half*0.7f; } }
+        const auto &sourceNormal=mesh.normals[mesh.indices[i]]; normal={sourceNormal[0],sourceNormal[1],sourceNormal[2]};
+        f.push_back({points[0],points[1],points[2],color,normalized(normal)});
+      }
+    }
   } else if (n.type == "Box" || n.type == "Mesh") {
     add_box(f, {-0.7f,-0.7f,-0.7f}, {0.7f,0.7f,0.7f}, col);
   }
@@ -653,10 +672,12 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
       for (const Face &f:proxy(n)) {
         V a=transform(f.a,n),b=transform(f.b,n),c=transform(f.c,n);
         for (int i=0;i<3;++i) { a[i]-=app.cam.target[i]; b[i]-=app.cam.target[i]; c[i]-=app.cam.target[i]; }
-        V normal=cross(subtract(b,a),subtract(c,a));
-        V center={(a[0]+b[0]+c[0])/3-(n.pos[0]-app.cam.target[0]),
-                  (a[1]+b[1]+c[1])/3-(n.pos[1]-app.cam.target[1]),
-                  (a[2]+b[2]+c[2])/3-(n.pos[2]-app.cam.target[2])};
+        const bool flatQuad = dot(f.flatNormal,f.flatNormal)>0.5f;
+        V normal=flatQuad ? f.flatNormal : cross(subtract(b,a),subtract(c,a));
+        V center=flatQuad ? f.shadeCenter : V{(f.a[0]+f.b[0]+f.c[0])/3,
+                  (f.a[1]+f.b[1]+f.c[1])/3,(f.a[2]+f.b[2]+f.c[2])/3};
+        center=transform(center,n);
+        for(int axis=0;axis<3;++axis) center[axis]-=app.cam.target[axis];
         if (dot(normal,center)<0 || (n.type=="Plane" && normal[1]<0))
           for (float &v:normal) v=-v;
         // Closed proxies are opaque. Rear faces can otherwise sort in front of
@@ -664,7 +685,7 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
         V towardCamera=app.cam.topDown ? V{0,1,0} : V{view.sy*view.cp,view.sp,view.cy*view.cp};
         if (n.type!="Plane" && dot(normal,towardCamera)<=0.000001f) continue;
         float groundAO=0.82f+0.18f*std::clamp((center[1]+n.pos[1]+0.7f)/1.4f,0.0f,1.0f);
-        V worldCenter = {center[0] + n.pos[0], center[1] + n.pos[1], center[2] + n.pos[2]};
+        V worldCenter = center;
         ImU32 col=lit_color(f.color,normal,groundAO,app,worldCenter,lights);
         if (n.type == "Box" || n.type == "Mesh" || n.type == "Marker")
           col = shade_primitive_face(col, normal);

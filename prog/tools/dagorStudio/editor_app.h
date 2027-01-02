@@ -1,6 +1,7 @@
 #pragma once
 
 #include "scene_doc.h"
+#include "gltf_loader.h"
 #include "play_session.h"
 #include <imgui.h>
 
@@ -74,6 +75,9 @@ struct EditorApp {
   std::vector<std::string> fsBackHistory;
   char scenePath[260] = "templates/minimal_workspace/scene.json";
   std::string selectedBlkPath;
+  std::string selectedGltfPath;
+  GltfModel gltfPreview;
+  std::string gltfPreviewError;
   DataBlockDocument blkPreview;
   std::string blkPreviewError;
 

@@ -33,6 +33,7 @@ struct Node {
   float rot[3] = {0, 0, 0};
   float scale[3] = {1, 1, 1};
   std::string tags;
+  std::string assetPath;
   std::string material = "default";
   std::array<float, 4> color{1, 1, 1, 1};
   bool useColor = false;

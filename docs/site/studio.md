@@ -173,3 +173,9 @@ editor view. Older scenes default to MatCap with Studio Clay.
 Open **File → Open Demo → City Walk Test** for a dusk city block with an intersection, raised sidewalks, eight building masses, warm streetlamps, and street props. Press **F5** (or Play) to enter the walk test. Use **WASD** to walk, **Shift** to sprint, **Space** to jump, and hold **right mouse** while moving the mouse to turn. Press **Esc** or **F5** to stop. The Play status bar shows FPS, frame time, heading, and player position.
 
 Custom Radiance RGBE `.hdr` maps or panoramic `.png`, `.jpg`, `.jpeg`, and `.bmp` images can be placed in `templates/minimal_workspace/assets/hdri/`; the built-in twilight panorama remains the fallback when no valid file is present. Keep large HDR assets outside Git unless they are intentionally small and licensed for redistribution.
+
+## Importing Blender meshes
+
+Export a model from Blender as glTF 2.0 binary (`.glb`), then open the Asset Drawer and select the file. Fleeb Studio shows mesh, vertex, triangle, and bounds information; choose **Import to Scene** to add it as a mesh node. The asset path and node transform are saved with the scene, so keep the referenced file in place when moving a project.
+
+For scene conventions, use object names beginning with `SM_` for static meshes, `COL_` for collision geometry, `SOC_` for socket markers, `SPAWN_` for spawn points, and `LIGHT_` for lights. These prefixes make exported Blender scenes easier to organize and map into an engine workflow.

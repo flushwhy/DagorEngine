@@ -105,7 +105,7 @@ std::string SceneDoc::to_json() const
   for (const Node &n : nodes) {
     json o = {{"id", n.id}, {"name", n.name}, {"type", n.type}, {"parent", n.parent},
               {"visible", n.visible}, {"pos", n.pos}, {"rot", n.rot}, {"scale", n.scale},
-              {"tags", n.tags}, {"props", n.props}, {"keys", json::array()},
+              {"tags", n.tags}, {"asset_path", n.assetPath}, {"props", n.props}, {"keys", json::array()},
               {"material", n.material}, {"color", n.color}, {"use_color", n.useColor}};
     if (n.type == "Light")
       o["light"] = {{"type", n.light.type}, {"color", n.light.color},
@@ -208,6 +208,7 @@ bool SceneDoc::load_json(const std::string &file, std::string *err)
       };
       read_vec("pos", n.pos); read_vec("rot", n.rot); read_vec("scale", n.scale);
       n.tags = o.value("tags", std::string());
+      n.assetPath = o.value("asset_path", std::string());
       if (o.contains("props")) n.props = o.at("props").get<decltype(n.props)>();
       for (const auto &p : n.props) if (p.first == "material") n.material = p.second;
       n.material = o.value("material", n.material);

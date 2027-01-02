@@ -1,4 +1,8 @@
 #include "editor_app.h"
+#include "gltf_loader.h"
+#include <netImgui/nlohmann_json/json.hpp>
+#include <cstring>
+#include <fstream>
 #include "plugin_registry.h"
 #include "ui_theme.h"
 #include "viewport_helpers.h"
@@ -975,6 +979,48 @@ int editor_self_test()
   check(ln && ln->name == "Cube" && ln->pos[0] == 5.0f);
   check(loaded.environment.sunElevation == Environment{}.sunElevation);
   check(loaded.find(b) && loaded.find(b)->light.type == "Point");
+  d.find(a)->assetPath = "assets/models/test-cube.glb";
+  d.find(a)->pos[0] = 3.25f; d.find(a)->rot[1] = 42.0f; d.find(a)->scale[2] = 1.75f;
+  check(d.save_json(tmp.string(), &err));
+  check(loaded.load_json(tmp.string(), &err));
+  check(loaded.find(a) && loaded.find(a)->assetPath == "assets/models/test-cube.glb" &&
+        loaded.find(a)->pos[0] == 3.25f && loaded.find(a)->rot[1] == 42.0f && loaded.find(a)->scale[2] == 1.75f);
+
+  // Build a tiny GLB in memory: one indexed triangle with explicit normals.
+  using glbjson = nlohmann::json;
+  std::vector<unsigned char> binary;
+  auto appendFloat=[&](float value) { unsigned char bytes[4]; std::memcpy(bytes,&value,4); binary.insert(binary.end(),bytes,bytes+4); };
+  const float vertices[9]={-1,0,-1, 1,0,-1, 0,2,1};
+  const float normals[9]={0,0,1, 0,0,1, 0,0,1};
+  for(float value:vertices) appendFloat(value);
+  for(float value:normals) appendFloat(value);
+  for (unsigned char value : {0,0,1,0,2,0,0,0}) binary.push_back(value); // u16 indices + chunk padding
+  glbjson glbJson={{"asset",{{"version","2.0"}}},
+    {"buffers",glbjson::array({{{"byteLength",(int)binary.size()}}})},
+    {"bufferViews",glbjson::array({{{"buffer",0},{"byteOffset",0},{"byteLength",36}},{{"buffer",0},{"byteOffset",36},{"byteLength",36}},{{"buffer",0},{"byteOffset",72},{"byteLength",6}}})},
+    {"accessors",glbjson::array({{{"bufferView",0},{"componentType",5126},{"count",3},{"type","VEC3"}},{{"bufferView",1},{"componentType",5126},{"count",3},{"type","VEC3"}},{{"bufferView",2},{"componentType",5123},{"count",3},{"type","SCALAR"}}})},
+    {"meshes",glbjson::array({{{"primitives",glbjson::array({{{"attributes",{{"POSITION",0},{"NORMAL",1}}},{"indices",2}}})}}})}};
+  std::string jsonText=glbJson.dump(); while(jsonText.size()%4) jsonText.push_back(' ');
+  auto appendU32=[](std::vector<unsigned char> &out,uint32_t value) { for(int i=0;i<4;++i) out.push_back((value>>(i*8))&255); };
+  std::vector<unsigned char> glb; appendU32(glb,0x46546c67); appendU32(glb,2); appendU32(glb,12+8+(uint32_t)jsonText.size()+8+(uint32_t)binary.size());
+  appendU32(glb,(uint32_t)jsonText.size()); appendU32(glb,0x4e4f534a); glb.insert(glb.end(),jsonText.begin(),jsonText.end());
+  appendU32(glb,(uint32_t)binary.size()); appendU32(glb,0x004e4942); glb.insert(glb.end(),binary.begin(),binary.end());
+  fs::path glbPath=fs::temp_directory_path()/"dagor_studio_selftest.glb";
+  { std::ofstream file(glbPath,std::ios::binary); file.write((const char*)glb.data(),(std::streamsize)glb.size()); }
+  GltfModel gltfModel; check(load_glb(glbPath.string(),gltfModel,&err));
+  check(gltfModel.meshes.size()==1 && gltfModel.vertex_count()==3 && gltfModel.triangle_count()==1);
+  check(gltfModel.meshes[0].normals.size()==3 && gltfModel.meshes[0].normals[0][2]==1.0f);
+  check(gltfModel.boundsMin[0]==-1.0f && gltfModel.boundsMax[1]==2.0f && gltfModel.boundsMax[2]==1.0f);
+  { std::ofstream bad(glbPath,std::ios::binary); bad.write("glTF",4); }
+  check(!load_glb(glbPath.string(),gltfModel,&err) && err.find("truncated")!=std::string::npos);
+  fs::remove(glbPath);
+  // Both triangles of a flat quad share the same outward face normal.
+  auto crossTest=[](std::array<float,3> a,std::array<float,3> b) { return std::array<float,3>{a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]}; };
+  auto subTest=[](std::array<float,3> a,std::array<float,3> b) { return std::array<float,3>{a[0]-b[0],a[1]-b[1],a[2]-b[2]}; };
+  std::array<float,3> q0{0,0,0},q1{1,0,0},q2{1,1,0},q3{0,1,0};
+  auto faceNormal=crossTest(subTest(q1,q0),subTest(q2,q0));
+  auto secondNormal=crossTest(subTest(q2,q0),subTest(q3,q0));
+  check(faceNormal==secondNormal);
 
   const std::string appBlk = "templates/minimal_workspace/application.blk";
   const std::string levelBlk = "templates/minimal_workspace/levels/test.level.blk";
