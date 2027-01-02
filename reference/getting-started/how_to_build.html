@@ -1,0 +1,395 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Build Fleeb Engine with Xmake &mdash; Fleeb Engine and Fleeb Studio Documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=55b73dce" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=e59714d7" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/tooltipster.custom.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/tooltipster.bundle.min.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/tooltipster-sideTip-shadow.min.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/tooltipster-sideTip-punk.min.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/tooltipster-sideTip-noir.min.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/tooltipster-sideTip-light.min.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/tooltipster-sideTip-borderless.min.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/micromodal.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/sphinx_rtd_theme.css?v=3234e928" />
+      <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=95c83b7e" />
+      <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=fe408b2f" />
+
+  
+    <link rel="shortcut icon" href="../_static/favicon.ico"/>
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/js/hoverxref.js"></script>
+      <script src="../_static/js/tooltipster.bundle.min.js"></script>
+      <script src="../_static/js/micromodal.min.js"></script>
+      <script src="../_static/js/versionwarning.js?v=d4224a34"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=f281be69"></script>
+      <script src="../_static/design-tabs.js?v=f930bc37"></script>
+      <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+      <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Directory Structure Overview" href="directory_structure.html" />
+    <link rel="prev" title="Get Fleeb Engine" href="how_to_access.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            Fleeb Engine
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Fleeb Engine</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="reference internal" href="index.html">Getting Started with Fleeb Engine</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="how_to_access.html">Get Fleeb Engine</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">Build Fleeb Engine with Xmake</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#requirements">Requirements</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#get-the-source">Get the source</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#configure-and-build">Configure and build</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#windows-x86-64">Windows x86_64</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#macos-arm64">macOS ARM64</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="#run-the-self-tests">Run the self-tests</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#optional-xmake-integrations">Optional Xmake integrations</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#legacy-upstream-reference-jam-builds-and-tool-archives">Legacy Upstream Reference: Jam builds and tool archives</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#how-to-build-environment">How to Build: Environment</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#how-to-build-prebuilt-binaries">How to Build: Prebuilt Binaries</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#how-to-build-build-from-source-code">How to Build: Build from Source Code</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="directory_structure.html">Directory Structure Overview</a></li>
+<li class="toctree-l2"><a class="reference internal" href="how_to_contribute.html">Contributing</a></li>
+<li class="toctree-l2"><a class="reference internal" href="license.html">License Information</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture-and-plugins.html">Fleeb Architecture and Plugins</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/index.html">Legacy Upstream DagorEngine Reference</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">Fleeb Engine</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="index.html">Getting Started with Fleeb Engine</a></li>
+      <li class="breadcrumb-item active">Build Fleeb Engine with Xmake</li>
+  
+      <li class="wy-breadcrumbs-aside">
+              <a href="https://github.com/flushwhy/DagorEngine/blob/main/_docs/source/getting-started/how_to_build.md" class="fa fa-github"> Edit on GitHub</a>
+      </li>
+  <li class="wy-breadcrumbs-aside.github-icon">
+    <a href="https://github.com/GaijinEntertainment/DagorEngine" target="_blank" rel="noopener">
+      <img src="../_static/_images/github-mark.png"
+           alt="GitHub"
+           style="height: 1.5em; vertical-align: text-bottom; " />
+    </a>
+  </li>
+
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section class="tex2jax_ignore mathjax_ignore" id="build-fleeb-engine-with-xmake">
+<h1>Build Fleeb Engine with Xmake<a class="headerlink" href="#build-fleeb-engine-with-xmake" title="Link to this heading"></a></h1>
+<p>The recommended build for Fleeb Engine and Fleeb Studio uses Xmake.
+It works on <strong>Windows x86_64</strong> and <strong>macOS ARM64</strong>.</p>
+<p>You do not need the legacy Jam toolchain or tools-base.7z to build
+Fleeb Studio.</p>
+<section id="requirements">
+<h2>Requirements<a class="headerlink" href="#requirements" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>Git</p></li>
+<li><p>Xmake 3.0.3 or newer</p></li>
+<li><p>A supported C++20 compiler</p>
+<ul>
+<li><p>Windows: Visual Studio 2022 or newer, with the C++ workload</p></li>
+<li><p>macOS ARM64: Xcode Command Line Tools</p></li>
+</ul>
+</li>
+</ul>
+<p>Fleeb Engine uses <strong>C++20</strong> by default.</p>
+<p>The six optional GPU SDK switches are all off by default:</p>
+<ul class="simple">
+<li><p>nvapi</p></li>
+<li><p>ffx (FidelityFX)</p></li>
+<li><p>agility (DirectX Agility SDK)</p></li>
+<li><p>aftermath (NVIDIA Nsight Aftermath)</p></li>
+<li><p>ags (AMD GPU Services)</p></li>
+<li><p>streamline (NVIDIA Streamline)</p></li>
+</ul>
+<p>None of these six SDKs is required for the default Fleeb Studio build.
+FMOD is a separate optional audio integration and is also off by default.</p>
+</section>
+<section id="get-the-source">
+<h2>Get the source<a class="headerlink" href="#get-the-source" title="Link to this heading"></a></h2>
+<p>… code-block:: console</p>
+<p>git clone <a class="reference external" href="https://github.com/flushwhy/DagorEngine.git">https://github.com/flushwhy/DagorEngine.git</a>
+cd DagorEngine</p>
+</section>
+<section id="configure-and-build">
+<h2>Configure and build<a class="headerlink" href="#configure-and-build" title="Link to this heading"></a></h2>
+<section id="windows-x86-64">
+<h3>Windows x86_64<a class="headerlink" href="#windows-x86-64" title="Link to this heading"></a></h3>
+<p>Open a Visual Studio developer PowerShell with the x64 toolchain enabled.
+Then run:</p>
+<p>… code-block:: powershell</p>
+<p>xmake –version
+xmake f -y –nvapi=n –ffx=n –agility=n –aftermath=n –ags=n –streamline=n
+xmake build dagor-studio</p>
+</section>
+<section id="macos-arm64">
+<h3>macOS ARM64<a class="headerlink" href="#macos-arm64" title="Link to this heading"></a></h3>
+<p>Install Xcode Command Line Tools and Xmake, then run:</p>
+<p>… code-block:: bash</p>
+<p>xmake –version
+xmake f -y –nvapi=n –ffx=n –agility=n –aftermath=n –ags=n –streamline=n
+xmake build dagor-studio</p>
+</section>
+</section>
+<section id="run-the-self-tests">
+<h2>Run the self-tests<a class="headerlink" href="#run-the-self-tests" title="Link to this heading"></a></h2>
+<p>After the build, run the Studio self-test executable.</p>
+<p>On macOS ARM64:</p>
+<p>… code-block:: bash</p>
+<p>./build/macosx/arm64/release/dagor-studio –self-test</p>
+<p>On Windows, find the executable under the build directory:</p>
+<p>… code-block:: powershell</p>
+<p><span class="math notranslate nohighlight">\(studio = Get-ChildItem build -Recurse -Filter dagor-studio.exe |
+     Select-Object -First 1
+   &amp; \)</span>studio.FullName –self-test</p>
+<p>A successful run prints a Fleeb Studio self-test: PASS summary.
+The self-test checks the editor’s core behavior without opening the GUI.</p>
+</section>
+<section id="optional-xmake-integrations">
+<h2>Optional Xmake integrations<a class="headerlink" href="#optional-xmake-integrations" title="Link to this heading"></a></h2>
+<p>Optional integrations are disabled by default. Enable one only when its
+required SDK or plugin implementation is available.</p>
+<p>… code-block:: bash</p>
+<p>xmake f -y –plugin_enet=y
+xmake f -y –plugin_steamaudio=y
+xmake f -y –plugin_rive=y</p>
+<p>See <a class="reference internal" href="../architecture-and-plugins.html"><span class="std std-doc">Fleeb Architecture and Plugins</span></a> for
+the plugin ABI, memory tracking, and integration overview.</p>
+</section>
+<section id="legacy-upstream-reference-jam-builds-and-tool-archives">
+<h2>Legacy Upstream Reference: Jam builds and tool archives<a class="headerlink" href="#legacy-upstream-reference-jam-builds-and-tool-archives" title="Link to this heading"></a></h2>
+<p>… warning::</p>
+<p><strong>Legacy upstream instructions.</strong> The following pages describe the original
+DagorEngine Jam workflow. They are preserved for reference only. Use the
+Xmake instructions above for Fleeb Engine and Fleeb Studio.</p>
+<section id="how-to-build-environment">
+<h3>How to Build: Environment<a class="headerlink" href="#how-to-build-environment" title="Link to this heading"></a></h3>
+<div class="admonition important">
+<p class="admonition-title">Important</p>
+<p>Requirements for building and using the Dagor Engine toolkit:</p>
+<ul class="simple">
+<li><p>Windows 10 (x64)</p></li>
+<li><p>16 GB of RAM</p></li>
+<li><p>200 GB of HDD/SSD space</p></li>
+</ul>
+</div>
+<ol class="arabic">
+<li><p>Install Git: <a class="reference external" href="https://git-scm.com/download/win">https://git-scm.com/download/win</a>.</p></li>
+<li><p>Install 7-Zip: <a class="reference external" href="https://www.7-zip.org/">https://www.7-zip.org/</a>.</p></li>
+<li><p>Install Python 3.</p></li>
+<li><p>If you plan to use the FMOD sound library, also install FMOD Studio SDK
+2.02.15.</p></li>
+<li><p>Create a project directory at the root of any drive.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>The directory name should not contain spaces or non-Latin characters.</p>
+</div>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>md X:\develop
+cd X:\develop
+</pre></div>
+</div>
+</li>
+<li><p>Clone the Dagor Engine source code and samples:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>git clone https://github.com/GaijinEntertainment/DagorEngine.git
+cd DagorEngine
+</pre></div>
+</div>
+</li>
+<li><p>Run the <code class="docutils literal notranslate"><span class="pre">make_devtools.py</span></code> script.</p>
+<p>This script will download, install, and configure the build toolkit. You
+should provide the path to the build toolkit directory as an argument, and
+the script will create this directory if it doesn’t exist.</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>python3 make_devtools.py X:\develop\devtools
+</pre></div>
+</div>
+<div class="admonition important">
+<p class="admonition-title">Important</p>
+<ul class="simple">
+<li><p>If the script is not run as an administrator, installers of certain
+programs may request permission for installation, which you should grant.</p></li>
+<li><p>If you plan to use plugins for 3ds Max, press <code class="docutils literal notranslate"><span class="pre">Y</span></code> when the script asks if
+you want to install the 3ds Max SDK.</p></li>
+<li><p>The script will also ask to add the path <code class="docutils literal notranslate"><span class="pre">X:\develop\devtools</span></code> to the
+<code class="docutils literal notranslate"><span class="pre">PATH</span></code> environment variable and set the <code class="docutils literal notranslate"><span class="pre">GDEVTOOL</span></code> variable to point to
+this directory.</p></li>
+</ul>
+</div>
+<p>After the script completes its work, the <code class="docutils literal notranslate"><span class="pre">X:\develop\devtools</span></code> directory will
+be configured with the following SDKs and tools:</p>
+<p>The normal Windows build uses the Windows 10 SDK (<code class="docutils literal notranslate"><span class="pre">win.sdk.100</span></code>). The Windows
+8.1 SDK is only needed when a build explicitly selects
+<code class="docutils literal notranslate"><span class="pre">WinSdkVer=win.sdk.81</span></code>; the setup script does not install it.</p>
+<p>The script creates an isolated Python environment in this directory so its
+Python packages do not modify the system Python installation.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">aftermath-2025.5.0.25317</span></code>: NVIDIA Nsight Aftermath</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Agility.SDK.1.619.3</span></code>: DirectX 12 Agility SDK</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">AGS.SDK.6.3.0</span></code>: AMD GPU Services</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">astcenc-4.6.1</span></code>: Adaptive Scalable Texture Compression encoder</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">DXC-1.8.2505.1</span></code>: DirectX Shader Compiler</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">FidelityFX_SC</span></code>: a library for image quality enhancement</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">fmod-studio-2.xx.xx</span></code> [optional]: FMOD sound library</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">ispc-v1.23.0-windows</span></code>: Implicit SPMD Program Compiler</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">LLVM-21.1.8</span></code>: C/C++ compiler and libraries (Clang)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">max2026.sdk</span></code>: 3ds Max 2026 SDK [optional]</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">nasm</span></code>: assembler</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">openxr-1.1.54</span></code>: library for AR/VR</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">streamline-2.14.1</span></code>: NVIDIA DLSS, DLAA, Reflex, and related SDKs</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">vc2019_16.11.34</span></code>: C/C++ compiler and libraries (MSVC)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">vc2022_17.14.4</span></code>: C/C++ compiler and libraries (MSVC)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">win.sdk.100</span></code>: Windows 10 SDK</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">ducible.exe</span></code>: a tool to make builds of Portable Executables (PEs) and PDBs
+reproducible</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pdbdump.exe</span></code>: a tool for dumping the content of PDB files</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">jam.exe</span></code>: a small build tool that can be used as a replacement for Make</p></li>
+</ul>
+</li>
+<li><p>Restart the command line console to make the new environment variables
+available.</p></li>
+</ol>
+</section>
+<section id="how-to-build-prebuilt-binaries">
+<h3>How to Build: Prebuilt Binaries<a class="headerlink" href="#how-to-build-prebuilt-binaries" title="Link to this heading"></a></h3>
+<p>Download and extract additional binary files from the repository
+<a class="reference external" href="https://github.com/GaijinEntertainment/DagorEngine/releases">https://github.com/GaijinEntertainment/DagorEngine/releases</a> into the
+<code class="docutils literal notranslate"><span class="pre">X:\develop\DagorEngine</span></code> directory:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">samples-base.7z</span></code>: contains initial assets that will be compiled into binary
+files that will be loaded the game.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">samples-prebuilt-game.7z</span></code>: contains precompiled assets.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">tools-prebuilt.7z</span></code>: contains the prebuilt engine toolkit.</p></li>
+</ul>
+<p>The directory structure should look like this:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>develop
+└── DagorEngine
+    ├── prog
+    ├── samples
+    │   ├── skiesSample
+    │   │   ├── game
+    │   │   ├── develop
+    │   │   └── prog
+    │   └── testGI
+    │       ├── game
+    │       ├── develop
+    │       └── prog
+    ├── tools
+    └── _docs
+</pre></div>
+</div>
+<p>where</p>
+<ul>
+<li><p><code class="docutils literal notranslate"><span class="pre">prog</span></code>: contains game source code.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">develop</span></code>: contains initial assets.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">game</span></code>: directory where assets are placed after building and game executable
+files are located.</p>
+<div class="admonition seealso">
+<p class="admonition-title">See also</p>
+<p>For more information, see
+<a class="reference internal" href="directory_structure.html"><span class="std std-doc">Directory Structure Overview</span></a>.</p>
+</div>
+</li>
+</ul>
+</section>
+<section id="how-to-build-build-from-source-code">
+<h3>How to Build: Build from Source Code<a class="headerlink" href="#how-to-build-build-from-source-code" title="Link to this heading"></a></h3>
+<p>To build the <strong>testGI</strong> sample:</p>
+<ol class="arabic">
+<li><p>Navigate to the <code class="docutils literal notranslate"><span class="pre">X:/develop/DagorEngine/samples/testGI/prog</span></code> directory.</p></li>
+<li><p>Run the <code class="docutils literal notranslate"><span class="pre">jam</span></code> command.</p>
+<p>After building, the executable file will be placed in the <code class="docutils literal notranslate"><span class="pre">testGI/game</span></code>
+directory.</p>
+</li>
+<li><p>Run <code class="docutils literal notranslate"><span class="pre">DagorEngine/build_all.cmd</span></code> to build the entire project toolkit from the
+source code. This process may take a considerable amount of time.</p></li>
+</ol>
+</section>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="how_to_access.html" class="btn btn-neutral float-left" title="Get Fleeb Engine" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="directory_structure.html" class="btn btn-neutral float-right" title="Directory Structure Overview" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright Gaijin Entertainment — BSD-3-Clause — 2027.
+      <span class="lastupdated">Last updated on Jan 02, 2027.
+      </span></p>
+  </div>
+
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>
