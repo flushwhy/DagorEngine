@@ -24,7 +24,7 @@ option("blkeditor") set_default(false) set_showmenu(true) set_description("Build
 option("samples")   set_default(false) set_showmenu(true) set_description("Build samples (physTest; still needs the remaining libs listed in BUILD_XMAKE.md)") option_end()
 option("clangcl")   set_default(false) set_showmenu(true) set_description("Use clang-cl instead of MSVC") option_end()
 option("plugin_enet") set_default(false) set_showmenu(true) set_description("Build the opt-in ENet networking plugin (vendored source only)") option_end()
-option("plugin_steamaudio") set_default(false) set_showmenu(true) set_description("Enable the miniaudio + Steam Audio plugin (reserved for Step 3)") option_end()
+option("plugin_steamaudio") set_default(false) set_showmenu(true) set_description("Build the opt-in headless miniaudio audio plugin; Steam Audio SDK is optional") option_end()
 option("plugin_rive") set_default(false) set_showmenu(true) set_description("Build the opt-in Rive UI plugin with a headless RGBA overlay fallback") option_end()
 
 ---------------------------------------------------------------- globals ----
@@ -288,6 +288,29 @@ target("dagor-studio")
         add_files("prog/tools/dagorStudioPlugins/enet_plugin.cpp")
         add_deps("enet")
     end
+    if get_config("plugin_steamaudio") then
+        add_defines("FLEEB_PLUGIN_STEAMAUDIO_ENABLED=1")
+        add_includedirs("prog/3rdPartyLibs/miniaudio")
+        add_files("prog/tools/dagorStudioPlugins/steamaudio_plugin.cpp")
+
+        -- Steam Audio is optional. Supply both paths only when the SDK is installed.
+        local steam_audio_include = os.getenv("STEAMAUDIO_INCLUDE_DIR")
+        local steam_audio_library = os.getenv("STEAMAUDIO_LIBRARY_DIR")
+        local has_steam_audio_library = steam_audio_library and (
+            os.isfile(path.join(steam_audio_library, "phonon.lib")) or
+            os.isfile(path.join(steam_audio_library, "libphonon.a")) or
+            os.isfile(path.join(steam_audio_library, "libphonon.dylib")) or
+            os.isfile(path.join(steam_audio_library, "libphonon.so"))
+        )
+        if steam_audio_include and has_steam_audio_library and
+            os.isfile(path.join(steam_audio_include, "phonon.h")) then
+            add_defines("FLEEB_STEAMAUDIO_SDK_AVAILABLE=1")
+            add_includedirs(steam_audio_include)
+            add_linkdirs(steam_audio_library)
+            add_links("phonon")
+        end
+    end
+
     if get_config("plugin_rive") then
         add_defines("FLEEB_PLUGIN_RIVE_ENABLED=1")
         add_files("prog/tools/dagorStudioPlugins/rive_plugin.cpp")

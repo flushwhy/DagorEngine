@@ -28,7 +28,7 @@ Useful config flags (all boolean, default `false` unless noted):
 | `--fmod/--nvapi/--ffx/--agility/--aftermath/--ags/--streamline=yes` | optional vendor SDK integrations (default off; none are required) |
 | `--clangcl=yes` | use clang-cl instead of MSVC |
 | `--plugin_enet=yes` | build the vendored ENet networking plugin and its loopback self-test (default off) |
-| `--plugin_steamaudio=yes` | reserve the miniaudio + Steam Audio integration (default off) |
+| `--plugin_steamaudio=yes` | build the vendored miniaudio headless audio plugin (default off); Steam Audio SDK is optional via `STEAMAUDIO_INCLUDE_DIR` and `STEAMAUDIO_LIBRARY_DIR` |
 | `--plugin_rive=yes` | build the headless RGBA UI overlay; optional rive-cpp headers via `RIVE_CPP_INCLUDE_DIR` (or vendored include tree) and optional `RIVE_CPP_LIBRARY` (default off) |
 
 `xmake f -y` succeeds without Win 8.1 SDK, VS 2019, or any optional GPU vendor SDK: it picks
