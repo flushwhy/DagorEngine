@@ -1,6 +1,8 @@
 #include "editor_app.h"
 #include "plugin_registry.h"
+#include "ui_theme.h"
 #include "viewport_helpers.h"
+#include "filesystem_navigation.h"
 
 #if defined(FLEEB_PLUGIN_ENET_ENABLED)
 int fleeb_enet_plugin_self_test(int &checks, int &failed);
@@ -28,6 +30,7 @@ bool (*dgs_assertion_handler)(bool, const char *, int, const char *, const char 
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
+#include <cctype>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -252,27 +255,6 @@ void EditorApp::launch_game()
 }
 
 //------------------------------------------------------------ imgui glue ----
-static void setup_style()
-{
-  ImGui::StyleColorsDark();
-  ImGuiStyle &s = ImGui::GetStyle();
-  s.WindowRounding = 4.0f;
-  s.FrameRounding = 3.0f;
-  s.GrabRounding = 3.0f;
-  s.ItemSpacing = ImVec2(7, 5);
-  s.WindowPadding = ImVec2(9, 8);
-  s.Colors[ImGuiCol_WindowBg] = ImVec4(0.070f, 0.078f, 0.086f, 1.0f);
-  s.Colors[ImGuiCol_ChildBg] = ImVec4(0.055f, 0.062f, 0.070f, 1.0f);
-  s.Colors[ImGuiCol_FrameBg] = ImVec4(0.115f, 0.125f, 0.135f, 1.0f);
-  s.Colors[ImGuiCol_Header] = ImVec4(0.170f, 0.230f, 0.270f, 1.0f);
-  s.Colors[ImGuiCol_HeaderHovered] = ImVec4(0.230f, 0.310f, 0.360f, 1.0f);
-  s.Colors[ImGuiCol_Button] = ImVec4(0.160f, 0.180f, 0.200f, 1.0f);
-  s.Colors[ImGuiCol_ButtonHovered] = ImVec4(0.240f, 0.290f, 0.330f, 1.0f);
-  s.Colors[ImGuiCol_Tab] = ImVec4(0.100f, 0.110f, 0.120f, 1.0f);
-  s.Colors[ImGuiCol_TabSelected] = ImVec4(0.220f, 0.330f, 0.400f, 1.0f);
-  s.Colors[ImGuiCol_DockingEmptyBg] = ImVec4(0.045f, 0.050f, 0.055f, 1.0f);
-}
-
 static void update_textures(ImDrawData *dd)
 {
   if (!dd || !dd->Textures) return;
@@ -434,6 +416,45 @@ static void render_draw_data(ImDrawData *dd)
   }
 }
 
+static bool draw_hairline_splitter(const char *id, ImVec2 position,
+                                   ImVec2 grabSize, bool vertical,
+                                   float &ratio, float minimumRatio,
+                                   float maximumRatio, float pointerOrigin,
+                                   float pointerExtent)
+{
+  ImGui::SetNextWindowPos(position);
+  ImGui::SetNextWindowSize(grabSize);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+  ImGui::Begin(id, nullptr,
+      ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground |
+      ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
+      ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking |
+      ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoFocusOnAppearing);
+  ImGui::InvisibleButton("##grab", grabSize);
+  const bool hovered = ImGui::IsItemHovered();
+  const bool active = ImGui::IsItemActive();
+  if (hovered || active)
+    ImGui::SetMouseCursor(vertical ? ImGuiMouseCursor_ResizeNS : ImGuiMouseCursor_ResizeEW);
+  if (active) {
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    const float pointer = vertical ? mouse.y : mouse.x;
+    ratio = splitter_ratio_from_pointer(pointer, pointerOrigin, pointerExtent,
+                                         minimumRatio, maximumRatio);
+  }
+  ImGui::End();
+  ImGui::PopStyleVar();
+  return hovered || active;
+}
+
+static void draw_splitter_hairline(ImVec2 start, ImVec2 end, bool highlighted)
+{
+  const ImU32 color = ImGui::GetColorU32(highlighted
+      ? ImVec4(0.29f, 0.56f, 0.85f, 1.0f)
+      : ImVec4(0.1725f, 0.1725f, 0.1725f, 1.0f));
+  ImGui::GetForegroundDrawList()->AddLine(start, end, color,
+                                          splitter_hairline_width());
+}
+
 static void handle_shortcuts(EditorApp &app)
 {
   if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_N)) {
@@ -446,10 +467,11 @@ static void handle_shortcuts(EditorApp &app)
   if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_1)) app.workspace = Workspace::Scene;
   if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_2)) app.workspace = Workspace::Landscape;
   if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_3)) app.workspace = Workspace::Animation;
-  if (app.contextInspectorOpen && !app.contextInspectorPinned &&
-      ImGui::IsKeyPressed(ImGuiKey_Escape)) {
-    app.contextInspectorOpen = false;
-    app.contextInspectorPinned = false;
+  if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+    if (app.contextInspectorOpen &&
+        dismiss_unpinned_context(true, app.contextInspectorPinned))
+      app.contextInspectorOpen = false;
+    if (app.quickContextOpen) app.quickContextOpen = false;
   }
 
   if (ImGui::IsKeyPressed(ImGuiKey_F5)) app.launch_game();
@@ -480,29 +502,16 @@ int run_editor(EditorApp &app, int argc, char **argv)
   SetTargetFPS(60);
 
   ImGui::CreateContext();
-  setup_style();
   ImGuiIO &io = ImGui::GetIO();
   io.ConfigFlags |= ImGuiConfigFlags_DockingEnable | ImGuiConfigFlags_NavEnableKeyboard;
   io.ConfigDockingWithShift = false;
   io.BackendPlatformName = "raylib";
   io.BackendRendererName = "rlgl";
   io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures | ImGuiBackendFlags_RendererHasVtxOffset;
-  const char *fontPaths[] = {"tools/dagor_cdk/commonData/fonts/dejaVuSans.ttf",
-                             "prog/tools/commonData_base/fonts/dejaVuSans.ttf"};
-  ImFontConfig fontConfig;
-  fontConfig.OversampleH = 3;
-  fontConfig.OversampleV = 2;
-  bool loadedFont = false;
-  for (const char *path : fontPaths) {
-    std::error_code ec;
-    if (std::filesystem::is_regular_file(path, ec)) {
-      loadedFont = io.Fonts->AddFontFromFileTTF(path, 15.0f, &fontConfig) != nullptr;
-      if (loadedFont) break;
-    }
-  }
-  if (!loadedFont) io.Fonts->AddFontDefault();
+  StudioTheme::load_fonts(io);
   Vector2 dpi = GetWindowScaleDPI();
-  ImGui::GetStyle().FontScaleDpi = std::max(1.0f, std::max(dpi.x, dpi.y));
+  float dpiScale = std::max(1.0f, std::max(dpi.x, dpi.y));
+  StudioTheme::apply_style(dpiScale);
   app.log("Fleeb Studio ready - default project: %s", app.projectDir.c_str());
 
   int smokeFrame = 0;
@@ -542,64 +551,174 @@ int run_editor(EditorApp &app, int argc, char **argv)
     handle_shortcuts(app);
     app.advance_animation(io.DeltaTime);
 
+    app.contextPopupHovered = false;
     draw_top_bar(app);
     ImGuiViewport *mainViewport = ImGui::GetMainViewport();
     ImVec2 area = mainViewport->WorkPos;
     ImVec2 areaSize = mainViewport->WorkSize;
-    const float toolbarHeight = 40.0f;
-    const float statusHeight = 28.0f;
-    const float drawerHeight = (app.assetDrawerOpen || app.outputDrawerOpen) ? 220.0f : 0.0f;
-    const float rightWidth = app.rightRailOpen ? 260.0f : 38.0f;
-    const float contentHeight = areaSize.y - toolbarHeight - statusHeight - drawerHeight;
-    const float centerWidth = std::max(260.0f, areaSize.x - rightWidth);
+    const float statusHeight = 34.0f;
+    const float grabSize = splitter_grab_width();
+    const float contentHeight = std::max(1.0f, areaSize.y - statusHeight);
+    const float contentWidth = areaSize.x;
+    const float outputHeight = app.outputDrawerOpen
+        ? flex_split_extent(contentHeight, app.outputDrawerHeightRatio, 120.0f)
+        : 0.0f;
+    const float paneHeight = contentHeight - outputHeight;
+    const float splitWidthAvailable = std::max(1.0f, contentWidth - grabSize);
+    const float centerWidth = flex_split_extent(splitWidthAvailable,
+        app.horizontalSplitRatio, 260.0f);
+    const float rightWidth = splitWidthAvailable - centerWidth;
+    const float rightAvailable = std::max(1.0f, paneHeight - grabSize);
+    const float outlinerHeight = flex_split_extent(rightAvailable,
+        app.rightColumnSplitRatio, 150.0f);
+    const float assetsHeight = rightAvailable - outlinerHeight;
+    const ImGuiCond layoutCondition = app.layoutUnlocked
+        ? ImGuiCond_FirstUseEver : ImGuiCond_Always;
 
-    ImGui::SetNextWindowPos(area);
-    ImGui::SetNextWindowSize({areaSize.x, toolbarHeight});
-    draw_main_toolbar(app);
+    if (app.workspace == Workspace::Scene) {
+      ImGui::SetNextWindowPos(area, layoutCondition);
+      ImGui::SetNextWindowSize({centerWidth, paneHeight}, layoutCondition);
+      draw_viewport_panel(app);
+    } else if (app.workspace == Workspace::Landscape) {
+      ImGui::SetNextWindowPos(area, layoutCondition);
+      ImGui::SetNextWindowSize({centerWidth, paneHeight}, layoutCondition);
+      draw_landscape_panel(app);
+    } else {
+      ImGui::SetNextWindowPos(area, layoutCondition);
+      ImGui::SetNextWindowSize({centerWidth, paneHeight}, layoutCondition);
+      draw_animation_panel(app);
+    }
 
-    ImGui::SetNextWindowPos({area.x, area.y + toolbarHeight});
-    ImGui::SetNextWindowSize({centerWidth, contentHeight});
-    if (app.workspace == Workspace::Scene) draw_viewport_panel(app);
-    else if (app.workspace == Workspace::Landscape) draw_landscape_panel(app);
-    else draw_animation_panel(app);
+    if (!app.layoutUnlocked) {
+      const float workAreaLeft = area.x;
+      const float workAreaWidth = splitWidthAvailable;
+      const float rightColTop = area.y;
+      const float rightColHeight = rightAvailable;
+      const float dividerX = area.x + centerWidth;
+      const float dividerY = area.y + outlinerHeight;
+      const float toolbarClearance = 92.0f;
+      bool verticalSplitterHot = draw_hairline_splitter(
+          "##viewport_right_splitter_top",
+          {dividerX - grabSize * 0.5f, area.y},
+          {grabSize, outlinerHeight}, false, app.horizontalSplitRatio,
+          0.35f, 0.85f, workAreaLeft, workAreaWidth);
+      if (app.assetDrawerOpen) {
+        const float assetBodyTop = dividerY + grabSize + 108.0f;
+        const float assetBodyHeight = std::max(1.0f,
+            area.y + paneHeight - assetBodyTop);
+        verticalSplitterHot |= draw_hairline_splitter(
+            "##viewport_right_splitter_bottom",
+            {dividerX - grabSize * 0.5f, assetBodyTop},
+            {grabSize, assetBodyHeight}, false, app.horizontalSplitRatio,
+            0.35f, 0.85f, workAreaLeft, workAreaWidth);
+        const bool horizontalSplitterHot = draw_hairline_splitter(
+            "##outliner_assets_splitter",
+            {area.x + centerWidth + grabSize + toolbarClearance,
+             dividerY - grabSize * 0.5f},
+            {std::max(1.0f, rightWidth - toolbarClearance), grabSize}, true,
+            app.rightColumnSplitRatio, 0.2f, 0.8f,
+            rightColTop, rightColHeight);
+        draw_splitter_hairline(
+            {area.x + centerWidth + grabSize, dividerY},
+            {area.x + centerWidth + grabSize + rightWidth, dividerY},
+            horizontalSplitterHot);
+      } else {
+        verticalSplitterHot |= draw_hairline_splitter(
+            "##viewport_right_splitter_bottom",
+            {dividerX - grabSize * 0.5f, area.y + outlinerHeight},
+            {grabSize, std::max(1.0f, paneHeight - outlinerHeight)}, false,
+            app.horizontalSplitRatio, 0.35f, 0.85f, workAreaLeft,
+            workAreaWidth);
+      }
+      draw_splitter_hairline({dividerX, area.y},
+          {dividerX, area.y + paneHeight}, verticalSplitterHot);
+    }
 
-    ImGui::SetNextWindowPos({area.x + centerWidth, area.y + toolbarHeight});
-    ImGui::SetNextWindowSize({rightWidth, contentHeight});
+    const float rightX = area.x + centerWidth + grabSize;
+    if (app.assetDrawerOpen) {
+      ImGui::SetNextWindowPos({rightX, area.y}, layoutCondition);
+      ImGui::SetNextWindowSize({rightWidth, outlinerHeight}, layoutCondition);
+    } else {
+      ImGui::SetNextWindowPos({rightX, area.y}, layoutCondition);
+      ImGui::SetNextWindowSize({rightWidth, paneHeight}, layoutCondition);
+    }
     draw_scene_tree_panel(app);
 
+    if (app.assetDrawerOpen) {
+      ImGui::SetNextWindowPos({rightX, area.y + outlinerHeight + grabSize}, layoutCondition);
+      ImGui::SetNextWindowSize({rightWidth, assetsHeight}, layoutCondition);
+      draw_filesystem_panel(app);
+    }
+
+    if (app.outputDrawerOpen) {
+      ImGui::SetNextWindowPos({area.x, area.y + paneHeight}, layoutCondition);
+      ImGui::SetNextWindowSize({contentWidth, outputHeight}, layoutCondition);
+      draw_console_panel(app);
+    }
+
     if (app.showInspectorFallback) {
-      ImGui::SetNextWindowPos({area.x + centerWidth - 370.0f, area.y + toolbarHeight + 8.0f});
-      ImGui::SetNextWindowSize({350.0f, std::min(520.0f, contentHeight - 20.0f)});
+      ImGui::SetNextWindowPos({area.x + centerWidth * 0.45f, area.y + paneHeight * 0.12f}, ImGuiCond_FirstUseEver);
+      ImGui::SetNextWindowSize({350.0f, std::min(520.0f, paneHeight - 20.0f)}, ImGuiCond_FirstUseEver);
       draw_inspector_panel(app);
     }
 
-    if (app.assetDrawerOpen || app.outputDrawerOpen) {
-      ImGui::SetNextWindowPos({area.x, area.y + toolbarHeight + contentHeight});
-      ImGui::SetNextWindowSize({areaSize.x, drawerHeight});
-      if (app.assetDrawerOpen) draw_filesystem_panel(app);
-      else draw_console_panel(app);
-    }
 
     ImGui::SetNextWindowPos({area.x, area.y + areaSize.y - statusHeight});
     ImGui::SetNextWindowSize({areaSize.x, statusHeight});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 5.0f));
     ImGui::Begin("Status Bar", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
-        ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings);
-    if (ImGui::SmallButton(app.assetDrawerOpen ? "Asset Drawer v" : "Asset Drawer")) {
+        ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoBringToFrontOnFocus |
+        ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings);
+    if (StudioTheme::pill_tab("Assets", app.assetDrawerOpen)) {
       app.assetDrawerOpen = !app.assetDrawerOpen;
-      app.outputDrawerOpen = false;
     }
     ImGui::SameLine();
-    if (ImGui::SmallButton(app.outputDrawerOpen ? "Output Log v" : "Output Log")) {
+    if (StudioTheme::pill_tab("Output Log", app.outputDrawerOpen)) {
       app.outputDrawerOpen = !app.outputDrawerOpen;
-      app.assetDrawerOpen = false;
     }
     ImGui::SameLine();
+    ImGui::PushFont(StudioTheme::mono_font(), 0.0f);
     ImGui::TextDisabled("%.90s", app.latestLog.empty() ? "Ready" : app.latestLog.c_str());
-    ImGui::SameLine(ImGui::GetWindowWidth() - 112.0f);
-    ImGui::TextColored(app.sceneDirty ? ImVec4(0.95f, 0.72f, 0.32f, 1.0f)
-                                      : ImVec4(0.48f, 0.78f, 0.58f, 1.0f),
+    ImGui::PopFont();
+    ImGui::SameLine(ImGui::GetWindowWidth() - 250.0f);
+    ImGui::TextColored(app.sceneDirty ? ImVec4(0.88f, 0.69f, 0.38f, 1.0f)
+                                      : ImVec4(0.48f, 0.73f, 0.66f, 1.0f),
                        app.sceneDirty ? "● Unsaved" : "✓ Saved");
+    int errorCount = 0;
+    int warningCount = 0;
+    for (const std::string &line : app.logs) {
+      std::string lower = line;
+      std::transform(lower.begin(), lower.end(), lower.begin(),
+          [](unsigned char value) { return (char)std::tolower(value); });
+      if (lower.find("error") != std::string::npos) ++errorCount;
+      if (lower.find("warning") != std::string::npos || lower.find("warn:") != std::string::npos)
+        ++warningCount;
+    }
+    ImGui::SameLine();
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(7.0f, 2.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 8.0f);
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.38f, 0.16f, 0.17f, 0.62f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.46f, 0.19f, 0.20f, 0.78f));
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.88f, 0.55f, 0.55f, 1.0f));
+    ImGui::SmallButton(("! " + std::to_string(errorCount)).c_str());
+    ImGui::PopStyleColor(3);
+    ImGui::SameLine(0.0f, 5.0f);
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.38f, 0.29f, 0.13f, 0.62f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.48f, 0.36f, 0.16f, 0.78f));
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.88f, 0.72f, 0.43f, 1.0f));
+    ImGui::SmallButton(("▲ " + std::to_string(warningCount)).c_str());
+    ImGui::PopStyleColor(3);
+    ImGui::PopStyleVar(2);
     ImGui::End();
+    ImGui::PopStyleVar();
+
+    if ((app.contextInspectorOpen || app.quickContextOpen) &&
+        app.contextOpenedFrame != ImGui::GetFrameCount() &&
+        ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !app.contextPopupHovered) {
+      if (app.contextInspectorOpen && !app.contextInspectorPinned)
+        app.contextInspectorOpen = false;
+      app.quickContextOpen = false;
+    }
 
     if (diag_enabled() && diagFrame <= 4)
       for (ImGuiWindow *w : ImGui::GetCurrentContext()->Windows)
@@ -789,9 +908,81 @@ int editor_self_test()
   fs::remove(tmp.string() + ".height.json");
 
   check(box_outer_edge_count() == 12);
-  check(camera_input_allowed(true, true));
-  check(!camera_input_allowed(true, false));
-  check(!camera_input_allowed(false, true));
+  check(shading_mode_count() == 4 && next_shading_mode(ShadingMode::Wireframe) == ShadingMode::MatCap &&
+        next_shading_mode(ShadingMode::MatCap) == ShadingMode::Lit);
+  check(static_cast<int>(MatCapPreset::StudioClay) == 0 && matcap_preset_count() == 4);
+  for (int preset = 0; preset < matcap_preset_count(); ++preset) {
+    const std::array<std::array<float, 3>, 3> normals{{
+        {{0,0,1}}, {{1,0,0.001f}}, {{0,0,-1}}}};
+    for (const auto &normal : normals) {
+      auto color = matcap_rgb((MatCapPreset)preset, normal);
+      check(color[0] >= 0.0f && color[0] <= 1.0f && color[1] >= 0.0f &&
+            color[1] <= 1.0f && color[2] >= 0.0f && color[2] <= 1.0f);
+    }
+  }
+  check(contact_shadow_alpha(0.0f) > contact_shadow_alpha(2.0f) &&
+        contact_shadow_alpha(20.0f) < 0.01f);
+  check(contact_shadow_footprint(2.0f) > contact_shadow_footprint(0.5f));
+  // Simulate the ImGui item state from a live frame. WantCaptureMouse is
+  // deliberately not a blocker for a hovered viewport canvas.
+  CameraInputState input;
+  input.canvasHovered = true;
+  input.rightDown = true;
+  input.wantCaptureMouse = true;
+  CameraInputActions actions = camera_input_actions(input);
+  check(actions.canvasInput && actions.orbit);
+  auto liveOrbit = camera_orbit_delta(0.7f, 0.55f, 18.0f, -9.0f);
+  check(liveOrbit[0] != 0.7f && liveOrbit[1] != 0.55f);
+
+  input = {};
+  input.viewportFocused = true;
+  actions = camera_input_actions(input);
+  check(actions.keyboardInput);
+  auto liveFly = camera_fly_delta(0.7f, 0.55f, 8.0f, 1.0f, 0.0f, 0.0f, 0.1f, false);
+  float movedDistance = 0.0f;
+  if (actions.keyboardInput)
+    movedDistance = std::fabs(liveFly[0]) + std::fabs(liveFly[1]) + std::fabs(liveFly[2]);
+  check(movedDistance > 0.0f);
+  input.rightDown = true;
+  actions = camera_input_actions(input);
+  check(actions.fly);
+
+  input.wantTextInput = true;
+  actions = camera_input_actions(input);
+  check(!actions.keyboardInput && !actions.fly);
+  input = {};
+  input.otherWindowHovered = true; // Outliner is above the viewport canvas.
+  input.rightDown = true;
+  actions = camera_input_actions(input);
+  check(!actions.canvasInput && !actions.orbit && !actions.pan);
+  input.otherWindowHovered = true; // Same rule for the pinned Inspector.
+  input.canvasActive = true;
+  actions = camera_input_actions(input);
+  check(!actions.canvasInput && !actions.orbit);
+
+  input = {};
+  input.canvasHovered = true;
+  input.leftDown = true;
+  input.altDown = true;
+  actions = camera_input_actions(input);
+  check(actions.orbit && !actions.pan);
+  input.shiftDown = true;
+  actions = camera_input_actions(input);
+  check(actions.pan && !actions.orbit);
+  input = {};
+  input.canvasHovered = true;
+  input.middleDown = true;
+  actions = camera_input_actions(input);
+  check(actions.pan);
+  input = {};
+  input.canvasHovered = true;
+  input.rightDown = true;
+  input.altDown = true;
+  actions = camera_input_actions(input);
+  check(actions.zoomDrag && !actions.orbit);
+  input.hasWheel = true;
+  actions = camera_input_actions(input);
+  check(actions.wheelZoom);
   auto orbit = camera_orbit_delta(0.5f, 0.5f, 10.0f, 10.0f);
   check(std::fabs(orbit[0] - 0.42f) < 0.001f &&
         std::fabs(orbit[1] - 0.56f) < 0.001f);
@@ -816,6 +1007,68 @@ int editor_self_test()
   check(clampedRight.x == 300 && clampedRight.y == 300);
   check(std::fabs(advance_playback_time(0.9f, 0.2f, 1.0f, 1.0f) - 0.1f) < 0.001f);
 
+  const ImGuiWindowFlags lockedFlags = main_panel_window_flags(false);
+  check((lockedFlags & ImGuiWindowFlags_NoMove) && (lockedFlags & ImGuiWindowFlags_NoResize) &&
+        (lockedFlags & ImGuiWindowFlags_NoCollapse) && (lockedFlags & ImGuiWindowFlags_NoBringToFrontOnFocus));
+  check((main_panel_window_flags(true) & ImGuiWindowFlags_NoMove) == 0);
+  check((lockedFlags & ImGuiWindowFlags_NoDocking) &&
+        (lockedFlags & ImGuiWindowFlags_NoSavedSettings));
+  check(splitter_grab_width() == 10.0f);
+  check(splitter_hairline_width() == 1.0f);
+  check(clamp_flex_ratio(-0.5f, 0.2f, 0.8f) == 0.2f);
+  check(clamp_flex_ratio(1.5f, 0.2f, 0.8f) == 0.8f);
+  const float dragOrigin = 100.0f;
+  const float dragExtent = 1000.0f;
+  const float dragRatios[] = {
+      splitter_ratio_from_pointer(300.0f, dragOrigin, dragExtent, 0.2f, 0.8f),
+      splitter_ratio_from_pointer(400.0f, dragOrigin, dragExtent, 0.2f, 0.8f),
+      splitter_ratio_from_pointer(500.0f, dragOrigin, dragExtent, 0.2f, 0.8f),
+      splitter_ratio_from_pointer(650.0f, dragOrigin, dragExtent, 0.2f, 0.8f)};
+  check(std::fabs(dragRatios[0] - 0.2f) < 0.001f);
+  check(std::fabs(dragRatios[1] - 0.3f) < 0.001f);
+  check(std::fabs(dragRatios[2] - 0.4f) < 0.001f);
+  check(std::fabs(dragRatios[3] - 0.55f) < 0.001f);
+  check(dragRatios[0] < dragRatios[1] && dragRatios[1] < dragRatios[2] &&
+        dragRatios[2] < dragRatios[3]);
+  check(splitter_ratio_from_pointer(50.0f, dragOrigin, dragExtent, 0.2f, 0.8f) == 0.2f);
+  check(splitter_ratio_from_pointer(1200.0f, dragOrigin, dragExtent, 0.2f, 0.8f) == 0.8f);
+  const float wideAvailable = 1920.0f - splitter_grab_width();
+  const float narrowAvailable = 1280.0f - splitter_grab_width();
+  const float widePane = flex_split_extent(wideAvailable, 0.76f, 260.0f);
+  const float narrowPane = flex_split_extent(narrowAvailable, 0.76f, 260.0f);
+  check(std::fabs(widePane / wideAvailable - 0.76f) < 0.001f);
+  check(std::fabs(narrowPane / narrowAvailable - 0.76f) < 0.001f);
+  check(widePane > narrowPane);
+  check(flex_split_extent(500.0f, 0.95f, 180.0f) <= 320.0f + 0.001f);
+  check(flex_split_extent(300.0f, 0.25f, 180.0f) == 150.0f);
+  check(gizmo_drag_blocks_camera(true) && !gizmo_drag_blocks_camera(false));
+  check(gizmo_hit_axis({2.0f, 8.0f, 7.0f}, 9.0f) == 0);
+  check(gizmo_hit_axis({8.0f, 2.0f, 7.0f}, 9.0f) == 1);
+  check(gizmo_hit_axis({8.0f, 7.0f, 2.0f}, 9.0f) == 2);
+  check(apply_gizmo_axis_drag({0,0,0},0,2,TransformMode::Translate,false,1)[0] == 2);
+  check(apply_gizmo_axis_drag({0,0,0},1,3,TransformMode::Translate,false,1)[1] == 3);
+  check(apply_gizmo_axis_drag({0,0,0},2,4,TransformMode::Translate,false,1)[2] == 4);
+  check(apply_gizmo_axis_drag({0,0,0},0,0.5f,TransformMode::Translate,true,1)[0] == 1);
+  check(std::fabs(apply_gizmo_axis_drag({0,0,0},1,1,TransformMode::Rotate,false,1)[1]-1) < 0.001f);
+  check(apply_gizmo_axis_drag({1,1,1},2,-4,TransformMode::Scale,false,1)[2] > 0.05f);
+  check(gizmo_drag_commits(true,false) && !gizmo_drag_commits(true,true));
+  SceneDoc gizmoDoc; gizmoDoc.reset(); int gizmoNode = gizmoDoc.add_node("Gizmo Box","Box");
+  gizmoDoc.snapshot(); gizmoDoc.find(gizmoNode)->pos[0] = 2;
+  check(gizmoDoc.undo_change() && gizmoDoc.find(gizmoNode)->pos[0] == 0);
+  EditorApp gizmoApp;
+  gizmoApp.snapshot();
+  check(gizmoApp.sceneDirty && gizmoApp.doc.undoStack.size() == 1);
+  check(double_click_target(true, true, false, false) == DoubleClickTarget::Inspector);
+  check(double_click_target(true, false, false, false) == DoubleClickTarget::QuickContext);
+  check(double_click_target(true, true, true, false) == DoubleClickTarget::None);
+  check(double_click_target(true, true, false, true) == DoubleClickTarget::None);
+  check(double_click_target(false, true, false, false) == DoubleClickTarget::None);
+  check(dismiss_unpinned_context(true, false));
+  check(!dismiss_unpinned_context(true, true));
+  ImVec2 inspectorNearCursor = clamp_popup_position({470, 370}, {200, 100},
+                                                     {0, 0}, {500, 400});
+  check(inspectorNearCursor.x == 300 && inspectorNearCursor.y == 300);
+
   fleeb_plugin_registry_self_test(checks, failed);
 #if defined(FLEEB_PLUGIN_ENET_ENABLED)
   fleeb_enet_plugin_self_test(checks, failed);
@@ -827,13 +1080,41 @@ int editor_self_test()
   fleeb_rive_plugin_self_test(checks, failed);
 #endif
 
+  {
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / "fleeb-assets-nav-test";
+    const fs::path textures = root / "assets" / "textures";
+    std::string current = (root / "assets").string() + "/";
+    std::vector<std::string> history;
+    check(StudioFilesystem::parent_folder(current, root) == StudioFilesystem::project_root(root));
+    StudioFilesystem::navigate_to(current, history, textures, root);
+    check(StudioFilesystem::normalized(current) == StudioFilesystem::normalized(textures));
+    const fs::path parent = StudioFilesystem::parent_folder(current + "/", root);
+    check(parent == StudioFilesystem::normalized(root / "assets"));
+    StudioFilesystem::navigate_to(current, history, root / "models", root);
+    StudioFilesystem::navigate_to(current, history, root / "assets", root);
+    check(StudioFilesystem::navigate_back(current, history, root));
+    check(StudioFilesystem::normalized(current) == StudioFilesystem::normalized(root / "models"));
+    check(StudioFilesystem::navigate_back(current, history, root));
+    check(StudioFilesystem::normalized(current) == StudioFilesystem::normalized(textures));
+    check(StudioFilesystem::navigate_back(current, history, root));
+    check(StudioFilesystem::normalized(current) == StudioFilesystem::normalized(root / "assets"));
+    check(!StudioFilesystem::navigate_back(current, history, root));
+    check(StudioFilesystem::clamp_to_root(root / ".." / "outside", root) == StudioFilesystem::project_root(root));
+    const auto crumbs = StudioFilesystem::breadcrumbs(textures, root);
+    check(crumbs.size() == 3 && crumbs.back() == StudioFilesystem::normalized(textures));
+  }
+
+  check(StudioTheme::tokens_valid());
+  check(StudioTheme::tokens().panelBg.x > StudioTheme::tokens().windowBg.x);
+
   EditorApp app;
   check(app.projectDir == "templates/minimal_workspace" &&
         app.fsDir == "templates/minimal_workspace" &&
         std::string(app.scenePath) == "templates/minimal_workspace/scene.json" &&
         app.doc.nodes.size() == 1 && app.doc.nodes[0].name == "Root");
   check(app.showGrid && app.rightRailOpen && app.perspectiveView &&
-        !app.assetDrawerOpen && !app.outputDrawerOpen);
+        app.assetDrawerOpen && !app.outputDrawerOpen);
   check(app.cam.preset == CameraPreset::Perspective && app.cam.fov >= 50.0f &&
         app.cam.fov <= 55.0f);
   app.set_camera_preset(CameraPreset::Top);

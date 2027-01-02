@@ -1,9 +1,11 @@
 #include "editor_app.h"
+#include "viewport_helpers.h"
+#include "ui_theme.h"
 #include <algorithm>
 
 void draw_landscape_panel(EditorApp &app)
 {
-  ImGui::Begin("Landscape", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking);
+  ImGui::Begin("Landscape", nullptr, main_panel_window_flags(app.layoutUnlocked));
   const char *brushes[] = {"Raise", "Lower", "Smooth", "Flatten", "Paint Layer"};
   int brush = (int)app.brush;
   ImGui::TextUnformatted("Brush");
@@ -15,7 +17,9 @@ void draw_landscape_panel(EditorApp &app)
     ImGui::TextUnformatted(label);
     ImGui::SameLine();
     ImGui::SetNextItemWidth(72);
-    ImGui::SliderFloat(id,value,lo,hi,format);
+    ImGui::PushFont(StudioTheme::mono_font(), 0.0f);
+    ImGui::SliderFloat(id, value, lo, hi, format);
+    ImGui::PopFont();
   };
   slider("Radius","##radius",&app.brushRadius,1,16,"%.1f");
   slider("Strength","##strength",&app.brushStrength,0.05f,1,"%.2f");

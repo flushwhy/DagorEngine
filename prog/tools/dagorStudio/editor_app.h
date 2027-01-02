@@ -9,7 +9,8 @@
 enum class Workspace { Scene, Landscape, Animation };
 enum class TransformMode { Select, Translate, Rotate, Scale };
 enum class CameraPreset { Perspective, Isometric, Top, Front, Side };
-enum class ShadingMode { Lit, Unlit, Wireframe };
+enum class ShadingMode { Lit, Unlit, Wireframe, MatCap };
+enum class MatCapPreset { StudioClay, CoolSlate, WarmTerracotta, AgedBrass };
 enum class BrushKind { Raise, Lower, Smooth, Flatten, PaintLayer };
 
 struct EditorCamera {
@@ -32,14 +33,22 @@ struct EditorApp {
   bool showInspectorFallback = false;
   bool rightRailOpen = true;
   bool showGrid = true;
-  bool assetDrawerOpen = false;
+  bool assetDrawerOpen = true;
   bool outputDrawerOpen = false;
+  bool layoutUnlocked = false;
+  float horizontalSplitRatio = 0.76f;
+  float rightColumnSplitRatio = 0.50f;
+  float outputDrawerHeightRatio = 0.24f;
   bool perspectiveView = true;
-  ShadingMode shading = ShadingMode::Lit;
+  ShadingMode shading = ShadingMode::MatCap;
+  MatCapPreset matcapPreset = MatCapPreset::StudioClay;
   bool sceneDirty = false;
   char outlinerFilter[128] = "";
   bool contextInspectorOpen = false;
   bool contextInspectorPinned = false;
+  bool quickContextOpen = false;
+  bool contextPopupHovered = false;
+  int contextOpenedFrame = -1;
   bool contextPositionInitialized = false;
   ImVec2 contextAnchor{};
   ImVec2 contextPosition{};
@@ -50,6 +59,7 @@ struct EditorApp {
 
   std::string projectDir = "templates/minimal_workspace";
   std::string fsDir = "templates/minimal_workspace";
+  std::vector<std::string> fsBackHistory;
   char scenePath[260] = "templates/minimal_workspace/scene.json";
   char projectPath[260] = "templates/minimal_workspace";
 
@@ -96,7 +106,6 @@ struct EditorApp {
 
 // Panels (each lives in its own small file).
 void draw_top_bar(EditorApp &app);
-void draw_main_toolbar(EditorApp &app);
 void draw_scene_tree_panel(EditorApp &app);
 void draw_inspector_panel(EditorApp &app);
 void draw_contextual_inspector(EditorApp &app);
@@ -105,6 +114,7 @@ void draw_viewport_toolbar(EditorApp &app);
 void draw_viewport_panel(EditorApp &app);
 void draw_viewport_canvas(EditorApp &app, bool landscape);
 void draw_viewport_context_inspector(EditorApp &app);
+void draw_quick_context(EditorApp &app);
 void draw_landscape_panel(EditorApp &app);
 void draw_animation_panel(EditorApp &app);
 void draw_console_panel(EditorApp &app);

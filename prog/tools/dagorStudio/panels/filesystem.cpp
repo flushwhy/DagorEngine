@@ -1,63 +1,165 @@
 #include "editor_app.h"
+#include "viewport_helpers.h"
+#include "ui_theme.h"
+#include "filesystem_navigation.h"
 
 #include <algorithm>
-#include <cstdio>
+#include <cctype>
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <vector>
 
 void draw_filesystem_panel(EditorApp &app)
 {
-  ImGui::Begin("Asset Drawer", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking);
   namespace fs = std::filesystem;
+  ImGui::PushStyleColor(ImGuiCol_WindowBg, StudioTheme::tokens().panelBg);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(9.0f, 8.0f));
+  ImGui::Begin("Asset Drawer", nullptr, main_panel_window_flags(app.layoutUnlocked) | ImGuiWindowFlags_NoTitleBar);
 
-  static char buf[260];
-  static std::string lastDir;
-  if (lastDir != app.fsDir) {
-    std::snprintf(buf, sizeof(buf), "%s", app.fsDir.c_str());
-    lastDir = app.fsDir;
-  }
+  static char search[128] = "";
+  const fs::path root = StudioFilesystem::project_root(app.projectDir);
+  fs::path current = StudioFilesystem::clamp_to_root(app.fsDir, root);
+  app.fsDir = current.string();
+  if (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(3) &&
+      StudioFilesystem::navigate_back(app.fsDir, app.fsBackHistory, root))
+    search[0] = '\0';
+  current = app.fsDir;
 
-  ImGui::SetNextItemWidth(-70);
-  ImGui::InputText("##root", buf, sizeof(buf));
-  ImGui::SameLine();
-  if (ImGui::Button("Go")) {
-    app.fsDir = buf;
-    app.log("filesystem root: %s", app.fsDir.c_str());
+  auto draw_navigation_button = [](const char *id, const char *glyph, bool disabled) {
+    const ImVec2 size(26.0f, 24.0f);
+    const ImVec2 cursor = ImGui::GetCursorScreenPos();
+    ImGui::BeginDisabled(disabled);
+    const bool clicked = ImGui::InvisibleButton(id, size);
+    const bool hovered = ImGui::IsItemHovered();
+    const bool active = ImGui::IsItemActive();
+    ImDrawList *draw = ImGui::GetWindowDrawList();
+    const ImU32 fill = ImGui::GetColorU32(active ? StudioTheme::tokens().accent
+        : hovered ? StudioTheme::tokens().accentSoft : StudioTheme::tokens().elevatedBg);
+    const ImU32 text = ImGui::GetColorU32(disabled ? StudioTheme::tokens().mutedText
+        : StudioTheme::tokens().text);
+    draw->AddRectFilled(cursor, ImVec2(cursor.x + size.x, cursor.y + size.y),
+        fill, 6.0f);
+    const ImVec2 glyphSize = ImGui::CalcTextSize(glyph);
+    draw->AddText(ImVec2(cursor.x + (size.x - glyphSize.x) * 0.5f,
+        cursor.y + (size.y - glyphSize.y) * 0.5f), text, glyph);
+    ImGui::EndDisabled();
+    return clicked;
+  };
+
+  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(5.0f, 4.0f));
+  const bool back_clicked = draw_navigation_button("##assets_back", "<",
+      app.fsBackHistory.empty());
+  ImGui::SameLine(0.0f, 5.0f);
+  const bool up_clicked = draw_navigation_button("##assets_up", "^", current == root);
+  if (back_clicked) {
+    StudioFilesystem::navigate_back(app.fsDir, app.fsBackHistory, root);
+    search[0] = '\0';
   }
-  if (ImGui::Button("Up")) {
-    fs::path p(app.fsDir);
-    if (p.has_parent_path()) app.fsDir = p.parent_path().string();
+  if (up_clicked) {
+    const fs::path parent = StudioFilesystem::parent_folder(current, root);
+    StudioFilesystem::navigate_to(app.fsDir, app.fsBackHistory, parent, root);
+    search[0] = '\0';
   }
-  ImGui::TextDisabled("%s", app.fsDir.c_str());
+  ImGui::PopStyleVar();
+  ImGui::SetNextItemWidth(-1.0f);
+  ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 8.0f);
+  ImGui::PushStyleColor(ImGuiCol_FrameBg, StudioTheme::tokens().elevatedBg);
+  ImGui::InputTextWithHint("##asset_search", "Search assets...", search, sizeof(search));
+  ImGui::PopStyleColor();
+  ImGui::PopStyleVar();
+  const auto crumbs = StudioFilesystem::breadcrumbs(current, root);
+  ImGui::PushStyleColor(ImGuiCol_Text, StudioTheme::tokens().folder);
+  for (size_t i = 0; i < crumbs.size(); ++i) {
+    if (i) {
+      ImGui::SameLine(0.0f, 3.0f);
+      ImGui::TextDisabled("/");
+      ImGui::SameLine(0.0f, 3.0f);
+    }
+    const std::string label = i == 0 ? root.filename().string()
+                                     : crumbs[i].filename().string();
+    if (ImGui::SmallButton(label.c_str())) {
+      StudioFilesystem::navigate_to(app.fsDir, app.fsBackHistory, crumbs[i], root);
+      search[0] = '\0';
+      current = app.fsDir;
+    }
+  }
+  ImGui::PopStyleColor();
   ImGui::Separator();
 
   std::vector<std::string> dirs, files;
   std::error_code ec;
   for (fs::directory_iterator it{app.fsDir, ec}, end; it != end && !ec; it.increment(ec)) {
-    std::string name = it->path().filename().string();
+    const std::string name = it->path().filename().string();
+    if (name.empty() || name[0] == '.') continue;
     if (it->is_directory(ec)) dirs.push_back(name);
     else files.push_back(name);
   }
   std::sort(dirs.begin(), dirs.end());
   std::sort(files.begin(), files.end());
 
-  ImGui::BeginChild("entries", ImVec2(0, 0), true);
-  for (const std::string &d : dirs) {
-    if (ImGui::Selectable(("[D] " + d).c_str())) {
-      app.fsDir = (fs::path(app.fsDir) / d).string();
+  auto matches_search = [&](const std::string &name) {
+    if (!search[0]) return true;
+    std::string value = name;
+    std::string query = search;
+    std::transform(value.begin(), value.end(), value.begin(),
+        [](unsigned char c) { return (char)std::tolower(c); });
+    std::transform(query.begin(), query.end(), query.begin(),
+        [](unsigned char c) { return (char)std::tolower(c); });
+    return value.find(query) != std::string::npos;
+  };
+
+  ImGui::BeginChild("entries", ImVec2(0, 0), false);
+  auto draw_row = [&](const std::string &name, const char *kind, const ImVec4 &tint,
+                      const std::function<void()> &activate) {
+    ImGui::PushID(name.c_str());
+    ImGui::PushStyleColor(ImGuiCol_Text, tint);
+    ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(tint.x, tint.y, tint.z, 0.14f));
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(tint.x, tint.y, tint.z, 0.24f));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 4.0f));
+    const std::string label = std::string(kind) + "   " + name;
+    if (ImGui::Selectable(label.c_str(), false, ImGuiSelectableFlags_None,
+                         ImVec2(0.0f, 25.0f))) activate();
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor(3);
+    ImGui::PopID();
+  };
+
+  for (const std::string &dir : dirs) {
+    if (!matches_search(dir)) continue;
+    draw_row(dir, "▸", StudioTheme::tokens().folder, [&]() {
+      StudioFilesystem::navigate_to(app.fsDir, app.fsBackHistory,
+          fs::path(app.fsDir) / dir, root);
+      search[0] = '\0';
       app.asset_log("browse %s", app.fsDir.c_str());
-    }
+    });
   }
-  for (const std::string &f : files) {
-    if (ImGui::Selectable(f.c_str())) {
-      fs::path full = fs::path(app.fsDir) / f;
-      std::string ext = full.extension().string();
-      if (ext == ".json") app.open_scene(full.string());
-      else if (ext == ".blk") app.log("select .blk (use File > Import .level.blk): %s", f.c_str());
-      else app.asset_log("selected %s", f.c_str());
+
+  for (const std::string &file : files) {
+    if (!matches_search(file)) continue;
+    const fs::path full = fs::path(app.fsDir) / file;
+    const std::string ext = full.extension().string();
+    const ImVec4 *tint = &StudioTheme::tokens().mesh;
+    const char *kind = "MESH";
+    if (ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".tga") {
+      tint = &StudioTheme::tokens().texture; kind = "IMG";
+    } else if (ext == ".mat" || ext == ".json") {
+      tint = &StudioTheme::tokens().material; kind = "MAT";
+    } else if (ext == ".glsl" || ext == ".shader") {
+      tint = &StudioTheme::tokens().shader; kind = "SHD";
+    } else if (ext == ".wav" || ext == ".ogg") {
+      tint = &StudioTheme::tokens().audio; kind = "AUD";
+    } else if (ext == ".cpp" || ext == ".h" || ext == ".hpp") {
+      tint = &StudioTheme::tokens().mutedText; kind = "SRC";
     }
+    draw_row(file, kind, *tint, [&]() {
+      if (ext == ".json") app.open_scene(full.string());
+      else if (ext == ".blk") app.log("select .blk (use File > Import .level.blk): %s", file.c_str());
+      else app.asset_log("selected %s", file.c_str());
+    });
   }
   ImGui::EndChild();
   ImGui::End();
+  ImGui::PopStyleVar();
+  ImGui::PopStyleColor();
 }

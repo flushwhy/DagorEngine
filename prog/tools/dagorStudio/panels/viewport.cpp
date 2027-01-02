@@ -1,5 +1,6 @@
 #include "editor_app.h"
 #include "material_palette.h"
+#include "ui_theme.h"
 #include "viewport_helpers.h"
 #include <algorithm>
 #include <array>
@@ -9,6 +10,7 @@
 
 namespace {
 using V = std::array<float, 3>;
+bool viewportGizmoDragActive = false;
 constexpr float pi = 3.14159265358979323846f;
 struct View {
   ImVec2 center;
@@ -38,6 +40,18 @@ V normalized(V a) {
 ImU32 lit_color(ImU32 base, V normal, float occlusion, const EditorApp &app, V position, const std::vector<Node> &lights)
 {
   if (app.shading == ShadingMode::Unlit) return base;
+  if (app.shading == ShadingMode::MatCap) {
+    float yaw = app.cam.topDown ? 0.0f : app.cam.yaw;
+    float pitch = app.cam.topDown ? pi * 0.5f : app.cam.pitch;
+    float horizontal = normal[0] * std::cos(yaw) - normal[2] * std::sin(yaw);
+    float depth = normal[0] * std::sin(yaw) + normal[2] * std::cos(yaw);
+    V viewNormal = {horizontal,
+                    std::cos(pitch) * normal[1] - std::sin(pitch) * depth,
+                    std::sin(pitch) * normal[1] + std::cos(pitch) * depth};
+    auto rgb = matcap_rgb(app.matcapPreset, viewNormal);
+    return IM_COL32((int)(rgb[0] * 255.0f), (int)(rgb[1] * 255.0f),
+                    (int)(rgb[2] * 255.0f), (base >> 24) & 255);
+  }
   const Environment &env = app.doc.environment;
   normal = normalized(normal);
   float elevation = env.sunElevation * pi / 180.0f;
@@ -92,6 +106,10 @@ ImU32 lit_color(ImU32 base, V normal, float occlusion, const EditorApp &app, V p
                       app.cam.target[2] + std::cos(yaw) * std::cos(pitch) * app.cam.dist};
   V fromCamera = subtract(position, cameraPosition);
   float cameraDistance = std::sqrt(dot(fromCamera, fromCamera));
+  V viewDirection = normalized(subtract(cameraPosition, position));
+  float fresnel = std::pow(1.0f - std::clamp(dot(normal, viewDirection), 0.0f, 1.0f), 3.0f);
+  for (int i = 0; i < 3; ++i)
+    light[i] += fresnel * (i == 2 ? 0.22f : (i == 1 ? 0.16f : 0.12f));
   float exposure = env.exposure;
   float output[3];
   for (int i = 0; i < 3; ++i) {
@@ -259,6 +277,7 @@ int draw_gizmo(ImDrawList *dl, Project project, V origin, TransformMode mode, Im
   auto add=[](V a,V b,float f) { return V{a[0]+b[0]*f,a[1]+b[1]*f,a[2]+b[2]*f}; };
   int hit=-1;
   float nearest=9;
+  std::array<float, 3> axisDistances{100000.0f, 100000.0f, 100000.0f};
   for (int axis=0;axis<3;++axis) {
     if (mode==TransformMode::Rotate) {
       ImVec2 prev{};
@@ -296,6 +315,7 @@ int draw_gizmo(ImDrawList *dl, Project project, V origin, TransformMode mode, Im
       if (mode!=TransformMode::Rotate &&
           std::hypot(mouse.x-line.a.x,mouse.y-line.a.y)<10) continue;
       float d=segment_distance(mouse,line.a,line.b);
+      axisDistances[axis] = std::min(axisDistances[axis], d);
       if (d<nearest) {
         nearest=d; hit=axis;
         if (mode==TransformMode::Rotate) {
@@ -308,6 +328,7 @@ int draw_gizmo(ImDrawList *dl, Project project, V origin, TransformMode mode, Im
       }
     }
   }
+  hit = gizmo_hit_axis(axisDistances, 9.0f);
   for (int axis=0;axis<3;++axis) {
     bool lit=axis==active || (active<0 && axis==hit);
     ImU32 col=lit?IM_COL32(255,225,125,255):colors[axis];
@@ -390,19 +411,48 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
   if (size.x < 20 || size.y < 20) return;
   app.viewportMin = pos;
   app.viewportMax = {pos.x + size.x, pos.y + size.y};
-  ImGui::InvisibleButton("viewport_canvas",size,ImGuiButtonFlags_MouseButtonLeft|ImGuiButtonFlags_MouseButtonRight|ImGuiButtonFlags_MouseButtonMiddle);
-  bool hovered=ImGui::IsItemHovered(), active=ImGui::IsItemActive();
-  bool cameraHovered = camera_input_allowed(hovered, ImGui::IsWindowHovered());
-  ImVec2 mouse=ImGui::GetMousePos();
-  bool looking = cameraHovered && ImGui::IsMouseDown(ImGuiMouseButton_Right);
-  if (!app.cam.topDown && looking && ImGui::IsMouseDragging(ImGuiMouseButton_Right)) {
-    ImVec2 drag = ImGui::GetMouseDragDelta(ImGuiMouseButton_Right);
+  // The canvas is an explicit hit target. ImGui's WantCaptureMouse is expected
+  // to be true here; this item owns camera gestures, not the floating window.
+  ImGui::SetNextItemAllowOverlap();
+  ImGui::InvisibleButton("viewport_canvas", size,
+      ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight |
+      ImGuiButtonFlags_MouseButtonMiddle);
+  bool hovered = ImGui::IsItemHovered();
+  bool active = ImGui::IsItemActive();
+  ImGuiIO &io = ImGui::GetIO();
+  if (!io.MouseDown[ImGuiMouseButton_Left]) viewportGizmoDragActive = false;
+  bool otherWindowHovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow) &&
+                            !ImGui::IsWindowHovered();
+  CameraInputState input;
+  input.canvasHovered = hovered;
+  input.canvasActive = active;
+  input.viewportFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+  input.otherWindowHovered = otherWindowHovered;
+  input.wantTextInput = io.WantTextInput;
+  input.wantCaptureMouse = io.WantCaptureMouse;
+  input.leftDown = ImGui::IsMouseDown(ImGuiMouseButton_Left);
+  input.rightDown = ImGui::IsMouseDown(ImGuiMouseButton_Right);
+  input.middleDown = ImGui::IsMouseDown(ImGuiMouseButton_Middle);
+  input.altDown = io.KeyAlt;
+  input.shiftDown = io.KeyShift;
+  input.hasWheel = io.MouseWheel != 0.0f;
+  CameraInputActions actions = camera_input_actions(input);
+  if (gizmo_drag_blocks_camera(viewportGizmoDragActive)) {
+    actions.orbit = actions.pan = actions.zoomDrag = actions.wheelZoom = false;
+    actions.keyboardInput = actions.fly = false;
+  }
+
+  ImVec2 mouse = ImGui::GetMousePos();
+  if (!app.cam.topDown && actions.orbit &&
+      (ImGui::IsMouseDragging(ImGuiMouseButton_Right) ||
+       (input.leftDown && input.altDown && ImGui::IsMouseDragging(ImGuiMouseButton_Left)))) {
+    ImVec2 drag = io.MouseDelta;
     auto orbit = camera_orbit_delta(app.cam.yaw, app.cam.pitch, drag.x, drag.y);
     app.cam.yaw = orbit[0];
     app.cam.pitch = orbit[1];
-    ImGui::ResetMouseDragDelta(ImGuiMouseButton_Right);
   }
-  if (looking) {
+
+  if (actions.fly) {
     float forward = (ImGui::IsKeyDown(ImGuiKey_W) ? 1.0f : 0.0f) -
                     (ImGui::IsKeyDown(ImGuiKey_S) ? 1.0f : 0.0f);
     float right = (ImGui::IsKeyDown(ImGuiKey_D) ? 1.0f : 0.0f) -
@@ -410,28 +460,38 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
     float vertical = (ImGui::IsKeyDown(ImGuiKey_E) ? 1.0f : 0.0f) -
                      (ImGui::IsKeyDown(ImGuiKey_Q) ? 1.0f : 0.0f);
     auto movement = camera_fly_delta(app.cam.yaw, app.cam.pitch, app.cam.flySpeed,
-        forward, right, vertical, ImGui::GetIO().DeltaTime, ImGui::GetIO().KeyShift);
+        forward, right, vertical, io.DeltaTime, io.KeyShift);
+    for (int axis = 0; axis < 3; ++axis) app.cam.target[axis] += movement[axis];
+  } else if (actions.keyboardInput && !input.rightDown) {
+    float forward = (ImGui::IsKeyDown(ImGuiKey_W) ? 1.0f : 0.0f) -
+                    (ImGui::IsKeyDown(ImGuiKey_S) ? 1.0f : 0.0f);
+    float right = (ImGui::IsKeyDown(ImGuiKey_D) ? 1.0f : 0.0f) -
+                  (ImGui::IsKeyDown(ImGuiKey_A) ? 1.0f : 0.0f);
+    float vertical = (ImGui::IsKeyDown(ImGuiKey_E) ? 1.0f : 0.0f) -
+                     (ImGui::IsKeyDown(ImGuiKey_Q) ? 1.0f : 0.0f);
+    auto movement = camera_fly_delta(app.cam.yaw, app.cam.pitch, app.cam.flySpeed,
+        forward, right, vertical, io.DeltaTime, io.KeyShift);
     for (int axis = 0; axis < 3; ++axis) app.cam.target[axis] += movement[axis];
   }
-  if (cameraHovered && ImGui::IsMouseDragging(ImGuiMouseButton_Middle)) {
-    ImVec2 drag = ImGui::GetMouseDragDelta(ImGuiMouseButton_Middle);
-    if (ImGui::GetIO().KeyShift) {
-      float halfFov = app.cam.fov * pi / 360.0f;
-      float focalLength = size.y / (2.0f * std::tan(halfFov));
-      float unitsPerPixel = app.cam.dist / focalLength;
-      auto movement = camera_pan_delta(app.cam.yaw, app.cam.pitch, unitsPerPixel,
-                                       drag.x, drag.y);
-      for (int axis = 0; axis < 3; ++axis) app.cam.target[axis] += movement[axis];
-    } else {
-      auto orbit = camera_orbit_delta(app.cam.yaw, app.cam.pitch, drag.x, drag.y);
-      app.cam.yaw = orbit[0];
-      app.cam.pitch = orbit[1];
-    }
-    ImGui::ResetMouseDragDelta(ImGuiMouseButton_Middle);
+
+  if (actions.pan && (ImGui::IsMouseDragging(ImGuiMouseButton_Middle) ||
+      (input.leftDown && input.altDown && input.shiftDown &&
+       ImGui::IsMouseDragging(ImGuiMouseButton_Left)))) {
+    ImVec2 drag = io.MouseDelta;
+    float halfFov = app.cam.fov * pi / 360.0f;
+    float focalLength = size.y / (2.0f * std::tan(halfFov));
+    float unitsPerPixel = app.cam.dist / focalLength;
+    auto movement = camera_pan_delta(app.cam.yaw, app.cam.pitch, unitsPerPixel,
+                                     drag.x, drag.y);
+    for (int axis = 0; axis < 3; ++axis) app.cam.target[axis] += movement[axis];
   }
-  if (cameraHovered && ImGui::GetIO().MouseWheel != 0.0f) {
-    // Keep the orbit pivot fixed while zooming; perspective depth handles the scale.
-    app.cam.dist = camera_zoom_distance(app.cam.dist, ImGui::GetIO().MouseWheel);
+
+  if (actions.zoomDrag && ImGui::IsMouseDragging(ImGuiMouseButton_Right)) {
+    ImVec2 drag = io.MouseDelta;
+    app.cam.dist = camera_zoom_distance(app.cam.dist, -drag.y * 0.08f);
+  }
+  if (actions.wheelZoom) {
+    app.cam.dist = camera_zoom_distance(app.cam.dist, io.MouseWheel);
   }
   float fovScale = 53.0f / std::max(20.0f, app.cam.fov);
   float viewScale=app.cam.topDown
@@ -494,10 +554,12 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
   } else {
     if (app.showGrid) {
     float gridX=std::floor(app.cam.target[0]/2)*2, gridZ=std::floor(app.cam.target[2]/2)*2;
-    for (int i=-30;i<=30;++i) for (int j=-30;j<30;j+=2) {
+    for (int i=-36;i<=36;++i) for (int j=-36;j<36;++j) {
       auto gridLine=[&](V a,V b) {
         float dx=(a[0]+b[0])*0.5f-app.cam.target[0], dz=(a[2]+b[2])*0.5f-app.cam.target[2];
-        float fade=std::clamp(1.0f-std::hypot(dx,dz)/34.0f,0.0f,1.0f);
+        float distance = std::hypot(dx, dz);
+        float fade = std::clamp(1.0f - distance / 42.0f, 0.0f, 1.0f);
+        fade = fade * fade * (3.0f - 2.0f * fade);
         if (app.cam.topDown) {
           bool major=(int)std::round(a[0])%5==0 && a[0]==b[0] ||
                      (int)std::round(a[2])%5==0 && a[2]==b[2];
@@ -507,14 +569,14 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
                         std::fabs(a[0] - b[0]) < 0.01f) ||
                        (std::fabs(a[2] - std::round(a[2] / 5.0f) * 5.0f) < 0.01f &&
                         std::fabs(a[2] - b[2]) < 0.01f);
-          float fadeStrength = fade * (0.35f + 0.65f * fade);
-          int alpha = (int)((major ? 158.0f : 88.0f) * fadeStrength);
-          dl->AddLine(project(a), project(b), IM_COL32(166,181,188,alpha),
-                      major ? 1.35f : 0.95f);
+          float fadeStrength = fade * (0.25f + 0.75f * fade);
+          int alpha = (int)((major ? 88.0f : 18.0f) * fadeStrength);
+          dl->AddLine(project(a), project(b), IM_COL32(174,192,204,alpha),
+                      major ? 1.1f : 0.65f);
         }
       };
-      gridLine({gridX+i,0,gridZ+j},{gridX+i,0,gridZ+j+2});
-      gridLine({gridX+j,0,gridZ+i},{gridX+j+2,0,gridZ+i});
+      gridLine({gridX+i,0,gridZ+j},{gridX+i,0,gridZ+j+1});
+      gridLine({gridX+j,0,gridZ+i},{gridX+j+1,0,gridZ+i});
     }
     }
     for (const Node &base:app.doc.nodes) {
@@ -565,16 +627,17 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
     }
   }
   if (!landscape) {
-    dl->AddLine(project({-100,0,0}), project({100,0,0}), IM_COL32(196,102,91,155), 2.0f);
-    dl->AddLine(project({0,0,-100}), project({0,0,100}), IM_COL32(105,155,205,155), 2.0f);
+    dl->AddLine(project({-8,0,0}), project({8,0,0}), IM_COL32(196,116,112,72), 1.25f);
+    dl->AddLine(project({0,0,-8}), project({0,0,8}), IM_COL32(112,158,205,72), 1.25f);
     // A single feathered footprint per eligible object, drawn over the floor.
     ImVec2 uv=ImGui::GetFontTexUvWhitePixel();
     for (const Node &base:app.doc.nodes) {
       if (!base.visible || !casts_shadow(base) || proxy(base).empty()) continue;
       Node n=app.preview_node(base);
       float h=std::max(0.0f,n.pos[1]);
-      float rx=std::min(2.0f,std::max(0.2f,std::fabs(n.scale[0])*0.75f));
-      float rz=std::min(2.0f,std::max(0.2f,std::fabs(n.scale[2])*0.75f));
+      float shadowAlpha = contact_shadow_alpha(h);
+      float rx=contact_shadow_footprint(n.scale[0]);
+      float rz=contact_shadow_footprint(n.scale[2]);
       ImVec2 center=project({n.pos[0]+h*0.20f,0.012f,n.pos[2]-h*0.15f});
       for (int k=0;k<24;++k) {
         auto edge=[&](float a) {
@@ -583,7 +646,7 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
           return project({n.pos[0]+h*0.20f+x*c+z*s,0.012f,n.pos[2]-h*0.15f-x*s+z*c});
         };
         dl->PrimReserve(3,3);
-        dl->PrimVtx(center,uv,IM_COL32(8,13,17,42));
+        dl->PrimVtx(center,uv,IM_COL32(8,13,17,(int)shadowAlpha));
         dl->PrimVtx(edge(2*pi*k/24),uv,IM_COL32(8,13,17,0));
         dl->PrimVtx(edge(2*pi*(k+1)/24),uv,IM_COL32(8,13,17,0));
       }
@@ -609,6 +672,47 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
   for (size_t i=firstObject;i<faces.size();++i) drawFace(faces[i]);
   dl->Flags = savedFlags;
   if (!landscape) {
+    for (const Node &base : app.doc.nodes) {
+      if (!base.visible || (base.type != "Box" && base.type != "Mesh" && base.type != "Marker")) continue;
+      Node pose = app.preview_node(base);
+      const float half = pose.type == "Marker" ? 0.12f : 0.7f;
+      V corners[8];
+      for (int index = 0; index < 8; ++index) {
+        V local = {index & 1 ? half : -half, index & 2 ? half : -half,
+                   index & 4 ? half : -half};
+        corners[index] = transform(local, pose);
+      }
+      const int faceIndices[6][4] = {
+          {0, 1, 3, 2}, {4, 6, 7, 5}, {0, 4, 5, 1},
+          {2, 3, 7, 6}, {0, 2, 6, 4}, {1, 5, 7, 3}};
+      const V towardCamera = app.cam.topDown
+          ? V{0, 1, 0} : V{view.sy * view.cp, view.sp, view.cy * view.cp};
+      bool visible[box_outer_edge_count()] = {};
+      for (const auto &face : faceIndices) {
+        V normal = cross(subtract(corners[face[1]], corners[face[0]]),
+                         subtract(corners[face[2]], corners[face[0]]));
+        V center = {(corners[face[0]][0] + corners[face[1]][0] + corners[face[2]][0] + corners[face[3]][0]) * 0.25f - pose.pos[0],
+                    (corners[face[0]][1] + corners[face[1]][1] + corners[face[2]][1] + corners[face[3]][1]) * 0.25f - pose.pos[1],
+                    (corners[face[0]][2] + corners[face[1]][2] + corners[face[2]][2] + corners[face[3]][2]) * 0.25f - pose.pos[2]};
+        if (dot(normal, center) < 0.0f)
+          for (float &component : normal) component = -component;
+        if (dot(normal, towardCamera) <= 0.00001f) continue;
+        for (int side = 0; side < 4; ++side) {
+          int a = face[side], b = face[(side + 1) % 4];
+          for (int edge = 0; edge < box_outer_edge_count(); ++edge) {
+            const auto &pair = box_outer_edge_indices[edge];
+            if ((pair[0] == a && pair[1] == b) ||
+                (pair[0] == b && pair[1] == a)) visible[edge] = true;
+          }
+        }
+      }
+      for (int edge = 0; edge < box_outer_edge_count(); ++edge) {
+        if (!visible[edge]) continue;
+        const auto &pair = box_outer_edge_indices[edge];
+        dl->AddLine(project(corners[pair[0]]), project(corners[pair[1]]),
+                    IM_COL32(7, 12, 18, 34), 1.0f);
+      }
+    }
     if (const Node *selectedNode = app.doc.find(app.selected)) {
       Node selectedPose = app.preview_node(*selectedNode);
       const ImU32 outline = IM_COL32(255, 202, 112, 245);
@@ -694,20 +798,7 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
         }
       }
     }
-    ImVec2 triad = {pos.x + 28.0f, pos.y + size.y - 30.0f};
-    const ImU32 axisColors[] = {IM_COL32(235,85,95,255), IM_COL32(100,220,120,255),
-                                IM_COL32(90,150,240,255)};
-    V axes[] = {{1,0,0},{0,1,0},{0,0,1}};
-    const char *axisNames[] = {"X", "Y", "Z"};
-    for (int axis = 0; axis < 3; ++axis) {
-      ImVec2 end = project(axes[axis]);
-      ImVec2 direction = {end.x - view.center.x, end.y - view.center.y};
-      float length = std::max(0.001f, std::hypot(direction.x, direction.y));
-      direction.x /= length; direction.y /= length;
-      ImVec2 tip = {triad.x + direction.x * 19.0f, triad.y + direction.y * 19.0f};
-      dl->AddLine(triad, tip, axisColors[axis], 2.0f);
-      dl->AddText({tip.x + 2.0f, tip.y - 7.0f}, axisColors[axis], axisNames[axis]);
-    }
+
   }
   if (landscape && (hovered || active)) {
     // Intersect the orthographic mouse ray with the sampled height surface.
@@ -754,6 +845,7 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
       ImVec2 start{};
       ImVec2 direction{};
       V initial{};
+      bool snapshotTaken = false;
     };
     static Drag drag;
     Node *selected = app.doc.find(app.selected);
@@ -767,13 +859,14 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
       axis = draw_gizmo(dl, project, origin, app.transform, mouse,
                         drag.active ? drag.axis : -1, view.scale, direction);
 
-    if (!drag.active && hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+    if (!drag.active && hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+        !io.KeyAlt && !io.KeyShift) {
       if (axis >= 0 && showGizmo) {
-        app.snapshot();
         const float *values = app.transform == TransformMode::Translate ? selected->pos :
           app.transform == TransformMode::Rotate ? selected->rot : selected->scale;
         std::copy(values, values + 3, drag.initial.begin());
-        drag = {true, selected->id, axis, app.transform, mouse, direction, drag.initial};
+        drag = {true, selected->id, axis, app.transform, mouse, direction, drag.initial, false};
+        viewportGizmoDragActive = true;
       } else {
         float bestDepth = -1e30f;
         int picked = 0;
@@ -803,17 +896,21 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
             }
           }
         }
-        if (picked != 0) {
-          app.selected = picked;
+        DoubleClickTarget target = double_click_target(
+            ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left), picked != 0,
+            io.KeyAlt, io.KeyShift);
+        if (picked != 0) app.selected = picked;
+        if (target == DoubleClickTarget::Inspector) {
+          app.contextAnchor = mouse;
           app.contextInspectorOpen = true;
+          app.quickContextOpen = false;
+          app.contextOpenedFrame = ImGui::GetFrameCount();
           if (!app.contextInspectorPinned) app.contextPositionInitialized = false;
-          const Node *object = app.doc.find(picked);
-          if (object) {
-            Node pose = app.preview_node(*object);
-            app.contextAnchor = project({pose.pos[0], pose.pos[1], pose.pos[2]});
-          }
-        } else if (!app.contextInspectorPinned) {
+        } else if (target == DoubleClickTarget::QuickContext) {
+          app.contextAnchor = mouse;
+          app.quickContextOpen = true;
           app.contextInspectorOpen = false;
+          app.contextOpenedFrame = ImGui::GetFrameCount();
         }
       }
     }
@@ -824,24 +921,57 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
       if (object) {
         float deltaX = mouse.x - drag.start.x;
         float deltaY = mouse.y - drag.start.y;
-        V value = drag.initial;
         float denominator = std::max(0.0001f,
             drag.direction.x * drag.direction.x + drag.direction.y * drag.direction.y);
         float amount = (deltaX * drag.direction.x + deltaY * drag.direction.y) / denominator;
+        if (std::fabs(amount) > 0.0001f && !drag.snapshotTaken) {
+          app.snapshot();
+          drag.snapshotTaken = true;
+        }
         if (drag.mode == TransformMode::Rotate) amount *= 0.8f;
         if (drag.mode == TransformMode::Scale) amount *= 0.5f;
-        value[drag.axis] += amount;
-        if (drag.mode == TransformMode::Scale)
-          value[drag.axis] = std::max(0.01f, value[drag.axis]);
+        std::array<float, 3> value = apply_gizmo_axis_drag(drag.initial, drag.axis,
+            amount, drag.mode, app.gridSnap, app.gridStep);
         float *target = drag.mode == TransformMode::Translate ? object->pos :
           drag.mode == TransformMode::Rotate ? object->rot : object->scale;
         std::copy(value.begin(), value.end(), target);
       }
     } else {
       drag.active = false;
+      viewportGizmoDragActive = false;
     }
   }
   dl->PopClipRect();
+
+  // Camera-aligned orientation cube: the projected world axes rotate with the view.
+  ImVec2 cubeCenter(pos.x + size.x - 43.0f, pos.y + 43.0f);
+  const float cubeScale = 19.0f;
+  ImVec2 projectedOrigin = project({0, 0, 0});
+  V axes[3] = {{1,0,0}, {0,1,0}, {0,0,1}};
+  const ImU32 axisColors[] = {IM_COL32(224, 91, 98, 255),
+                              IM_COL32(105, 205, 127, 255),
+                              IM_COL32(100, 151, 232, 255)};
+  ImVec2 projected[3];
+  for (int axis = 0; axis < 3; ++axis) {
+    float depth = 0.0f;
+    ImVec2 point = project(axes[axis], &depth);
+    (void)depth;
+    float dx = point.x - projectedOrigin.x;
+    float dy = point.y - projectedOrigin.y;
+    float length = std::max(0.001f, std::hypot(dx, dy));
+    projected[axis] = ImVec2(cubeCenter.x + dx / length * cubeScale,
+                             cubeCenter.y + dy / length * cubeScale);
+  }
+  dl->AddCircleFilled(cubeCenter, 26.0f, IM_COL32(15, 20, 27, 218), 32);
+  dl->AddCircle(cubeCenter, 26.0f, IM_COL32(143, 166, 190, 145), 32, 1.0f);
+  for (int axis = 0; axis < 3; ++axis) {
+    ImVec2 end(projected[axis].x, projected[axis].y);
+    dl->AddLine(cubeCenter, end, axisColors[axis], 2.6f);
+    dl->AddCircleFilled(end, 4.5f, axisColors[axis], 16);
+    const char labels[] = {'X', 'Y', 'Z'};
+    dl->AddText(ImVec2(end.x + 4.0f, end.y - 6.0f), axisColors[axis],
+                &labels[axis], &labels[axis] + 1);
+  }
 }
 
 void draw_viewport_context_inspector(EditorApp &app)
@@ -852,29 +982,84 @@ void draw_viewport_context_inspector(EditorApp &app)
       ? app.contextPosition : ImVec2(app.contextAnchor.x + 14.0f, app.contextAnchor.y + 14.0f);
   ImVec2 position = clamp_popup_position(desired, app.contextSize,
                                          app.viewportMin, app.viewportMax);
-  ImGui::SetNextWindowPos(position, ImGuiCond_Always);
+  if (!app.contextInspectorPinned)
+    ImGui::SetNextWindowPos(position, ImGuiCond_Always);
+  else if (!app.contextPositionInitialized)
+    ImGui::SetNextWindowPos(position, ImGuiCond_FirstUseEver);
   float maxWidth = std::max(220.0f, app.viewportMax.x - app.viewportMin.x - 12.0f);
   float maxHeight = std::max(180.0f, app.viewportMax.y - app.viewportMin.y - 12.0f);
   ImGui::SetNextWindowSizeConstraints({std::min(280.0f, maxWidth), 160.0f},
                                       {std::min(420.0f, maxWidth), maxHeight});
 
-  ImGuiWindowFlags flags = ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings |
-      ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse;
-  if (!app.contextInspectorPinned) flags |= ImGuiWindowFlags_NoMove;
-  if (ImGui::Begin("Context Inspector", nullptr, flags)) {
+  ImGuiWindowFlags flags = ImGuiWindowFlags_NoCollapse;
+  if (!app.contextInspectorPinned) flags |= ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove |
+      ImGuiWindowFlags_NoResize;
+  bool open = true;
+  if (ImGui::Begin("Context Inspector", &open, flags)) {
+    app.contextPopupHovered = app.contextPopupHovered || ImGui::IsWindowHovered();
     bool pinned = app.contextInspectorPinned;
     if (ImGui::Checkbox("Pin", &pinned)) {
       app.contextInspectorPinned = pinned;
       app.contextPositionInitialized = pinned;
     }
     ImGui::SameLine();
-    ImGui::TextDisabled("Esc to close");
+    ImGui::TextDisabled(app.contextInspectorPinned ? "Pinned · drag to move" : "Esc or click outside to close");
     ImGui::Separator();
     draw_contextual_inspector(app);
+  }
+  if (!open) {
+    app.contextInspectorOpen = false;
+    app.contextInspectorPinned = false;
   }
   app.contextPosition = ImGui::GetWindowPos();
   app.contextSize = ImGui::GetWindowSize();
   app.contextPositionInitialized = true;
+  ImGui::End();
+}
+
+void draw_quick_context(EditorApp &app)
+{
+  if (!app.quickContextOpen || app.workspace == Workspace::Landscape) return;
+  ImVec2 desired(app.contextAnchor.x + 12.0f, app.contextAnchor.y + 12.0f);
+  ImVec2 position = clamp_popup_position(desired, {220.0f, 250.0f},
+                                         app.viewportMin, app.viewportMax);
+  ImGui::SetNextWindowPos(position, ImGuiCond_Always);
+  ImGui::SetNextWindowSize({220.0f, 0.0f}, ImGuiCond_Always);
+  bool open = true;
+  if (ImGui::Begin("Quick Context", &open, ImGuiWindowFlags_AlwaysAutoResize |
+                    ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove)) {
+    app.contextPopupHovered = app.contextPopupHovered || ImGui::IsWindowHovered();
+    ImGui::TextDisabled("Quick actions");
+    ImGui::Separator();
+    auto addNode = [&](const char *name, const char *type) {
+      app.snapshot();
+      app.selected = app.doc.add_node(name, type);
+      app.contextInspectorOpen = true;
+      app.quickContextOpen = false;
+      app.contextAnchor = ImGui::GetMousePos();
+      app.contextOpenedFrame = ImGui::GetFrameCount();
+      if (!app.contextInspectorPinned) app.contextPositionInitialized = false;
+    };
+    if (ImGui::MenuItem("Add Box")) addNode("Box", "Box");
+    if (ImGui::MenuItem("Add Light")) addNode("Light", "Light");
+    if (ImGui::MenuItem("Add Camera")) addNode("Camera", "Camera");
+    if (ImGui::MenuItem("Add Empty Node")) addNode("Empty", "Node");
+    ImGui::Separator();
+    if (ImGui::MenuItem("Frame Selected", "F", false, app.selected > 1)) {
+      if (const Node *node = app.doc.find(app.selected)) {
+        Node pose = app.preview_node(*node);
+        for (int axis = 0; axis < 3; ++axis) app.cam.target[axis] = pose.pos[axis];
+        app.cam.dist = std::clamp(8.0f * std::max({1.0f, std::fabs(pose.scale[0]),
+            std::fabs(pose.scale[1]), std::fabs(pose.scale[2])}), 0.75f, 500.0f);
+      }
+      app.quickContextOpen = false;
+    }
+    if (ImGui::MenuItem("Reset Camera")) {
+      app.cam = EditorCamera{};
+      app.quickContextOpen = false;
+    }
+  }
+  if (!open) app.quickContextOpen = false;
   ImGui::End();
 }
 
@@ -885,27 +1070,29 @@ void draw_viewport_toolbar(EditorApp &app)
                             "Scale selected objects"};
   TransformMode modes[] = {TransformMode::Select, TransformMode::Translate,
                            TransformMode::Rotate, TransformMode::Scale};
-  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.0f, 5.0f));
-  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(5.0f, 4.0f));
+  ImGui::SetNextWindowPos({app.viewportMin.x + 12.0f, app.viewportMin.y + 10.0f}, ImGuiCond_Always);
+  ImGui::SetNextWindowBgAlpha(0.78f);
+  ImGui::Begin("Viewport Tools", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+      ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f, 5.0f));
+  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(7.0f, 3.0f));
+  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.0f, 2.0f));
   for (int index = 0; index < 4; ++index) {
     bool active = app.transform == modes[index];
     if (active) {
-      ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.16f, 0.39f, 0.34f, 1.0f));
-      ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.20f, 0.47f, 0.40f, 1.0f));
-      ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.13f, 0.34f, 0.30f, 1.0f));
+      ImGui::PushStyleColor(ImGuiCol_Button, StudioTheme::tokens().accentSoft);
+      ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.245f, 0.420f, 0.505f, 1.0f));
+      ImGui::PushStyleColor(ImGuiCol_ButtonActive, StudioTheme::tokens().accent);
     }
     if (ImGui::SmallButton(labels[index])) app.transform = modes[index];
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tooltips[index]);
     if (active) ImGui::PopStyleColor(3);
     if (index != 3) ImGui::SameLine();
   }
-  ImGui::PopStyleVar(2);
   ImGui::SameLine();
-  ImGui::Checkbox("Grid snap", &app.gridSnap);
+  ImGui::Checkbox("Snap", &app.gridSnap);
   ImGui::SameLine();
   ImGui::Checkbox("Grid", &app.showGrid);
-  ImGui::SameLine(ImGui::GetWindowWidth() - 470.0f);
-  ImGui::TextDisabled("View");
   ImGui::SameLine();
   const char *viewNames[] = {"Perspective", "Isometric", "Top", "Front", "Side"};
   int viewIndex = (int)app.cam.preset;
@@ -917,17 +1104,19 @@ void draw_viewport_toolbar(EditorApp &app)
     }
     ImGui::EndCombo();
   }
-  ImGui::SameLine();
+  ImGui::SameLine(0.0f, 8.0f);
   ImGui::TextDisabled("Fly");
   ImGui::SameLine();
   ImGui::SetNextItemWidth(76.0f);
+  ImGui::PushFont(StudioTheme::mono_font(), 0.0f);
   ImGui::DragFloat("##fly_speed", &app.cam.flySpeed, 0.25f, 0.5f, 80.0f, "%.1f");
+  ImGui::PopFont();
   if (ImGui::IsItemHovered()) ImGui::SetTooltip("Fly speed");
   app.cam.flySpeed = std::clamp(app.cam.flySpeed, 0.5f, 80.0f);
   ImGui::SameLine();
   ImGui::TextDisabled("Shading");
   ImGui::SameLine();
-  const char *shadingNames[] = {"Lit", "Unlit", "Wireframe"};
+  const char *shadingNames[] = {"Lit", "Unlit", "Wireframe", "MatCap"};
   int shadingIndex = (int)app.shading;
   ImGui::SetNextItemWidth(92.0f);
   if (ImGui::BeginCombo("##shading_mode", shadingNames[shadingIndex])) {
@@ -937,14 +1126,30 @@ void draw_viewport_toolbar(EditorApp &app)
     }
     ImGui::EndCombo();
   }
+  if (app.shading == ShadingMode::MatCap) {
+    ImGui::SameLine();
+    const char *presetNames[] = {"Studio Clay", "Cool Slate", "Warm Terracotta", "Aged Brass"};
+    int preset = (int)app.matcapPreset;
+    ImGui::SetNextItemWidth(138.0f);
+    if (ImGui::BeginCombo("##matcap_preset", presetNames[preset])) {
+      for (int index = 0; index < IM_ARRAYSIZE(presetNames); ++index)
+        if (ImGui::Selectable(presetNames[index], preset == index))
+          app.matcapPreset = (MatCapPreset)index;
+      ImGui::EndCombo();
+    }
+  }
+  ImGui::PopStyleVar(3);
+  ImGui::End();
 }
 
 void draw_viewport_panel(EditorApp &app)
 {
-  ImGui::Begin("Viewport", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking);
-  draw_viewport_toolbar(app);
-  ImGui::Separator();
+  ImGui::PushStyleColor(ImGuiCol_WindowBg, StudioTheme::tokens().panelBg);
+  ImGui::Begin("Viewport", nullptr, main_panel_window_flags(app.layoutUnlocked));
   draw_viewport_canvas(app, false);
+  draw_viewport_toolbar(app);
   draw_viewport_context_inspector(app);
+  draw_quick_context(app);
   ImGui::End();
+  ImGui::PopStyleColor();
 }

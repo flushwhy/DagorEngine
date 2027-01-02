@@ -1,8 +1,12 @@
 #include "editor_app.h"
+#include "viewport_helpers.h"
+#include "ui_theme.h"
 
 void draw_console_panel(EditorApp &app)
 {
-  ImGui::Begin("Output Log", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking);
+  ImGui::PushStyleColor(ImGuiCol_WindowBg, StudioTheme::tokens().panelBg);
+  ImGui::Begin("Output Log", nullptr, main_panel_window_flags(app.layoutUnlocked));
+  StudioTheme::card_header("Output Log", "Diagnostics and activity");
   static bool autoScroll = true;
   ImGui::Checkbox("Auto-scroll", &autoScroll);
   ImGui::SameLine();
@@ -24,4 +28,5 @@ void draw_console_panel(EditorApp &app)
     ImGui::EndTabBar();
   }
   ImGui::End();
+  ImGui::PopStyleColor();
 }

@@ -18,6 +18,128 @@ inline ImVec2 project_viewport_point(ImVec2 center, float scale, float cosYaw,
           center.y + (sinPitch * depthAlongView - cosPitch * point[1]) * scale};
 }
 
+
+
+inline ImGuiWindowFlags main_panel_window_flags(bool unlocked)
+{
+  if (unlocked) return ImGuiWindowFlags_NoCollapse;
+  return ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
+         ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoBringToFrontOnFocus |
+         ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings;
+}
+inline constexpr float splitter_grab_width() { return 10.0f; }
+inline constexpr float splitter_hairline_width() { return 1.0f; }
+inline constexpr float minimum_flex_pane() { return 180.0f; }
+inline float clamp_flex_ratio(float ratio, float minimum, float maximum)
+{
+  return std::clamp(ratio, minimum, maximum);
+}
+inline float splitter_ratio_from_pointer(float pointer, float origin,
+                                         float extent, float minimum, float maximum)
+{
+  if (extent <= 0.0f) return minimum;
+  return std::clamp((pointer - origin) / extent, minimum, maximum);
+}
+inline float flex_split_extent(float available, float ratio,
+                               float minimumPane = minimum_flex_pane())
+{
+  if (available <= minimumPane * 2.0f) return available * 0.5f;
+  const float minRatio = minimumPane / available;
+  return available * clamp_flex_ratio(ratio, minRatio, 1.0f - minRatio);
+}
+inline float flex_ratio_from_extent(float extent, float available,
+                                    float minimumPane = minimum_flex_pane())
+{
+  if (available <= 0.0f) return 0.5f;
+  return clamp_flex_ratio(extent / available, minimumPane / available,
+                          1.0f - minimumPane / available);
+}
+
+inline bool gizmo_drag_blocks_camera(bool active) { return active; }
+
+inline constexpr int shading_mode_count() { return 4; }
+inline ShadingMode next_shading_mode(ShadingMode mode)
+{
+  return static_cast<ShadingMode>((static_cast<int>(mode) + 1) % shading_mode_count());
+}
+inline constexpr int matcap_preset_count() { return 4; }
+inline std::array<float, 3> matcap_rgb(MatCapPreset preset,
+                                      std::array<float, 3> normal)
+{
+  auto norm = [](std::array<float, 3> v) {
+    float length = std::sqrt(v[0]*v[0] + v[1]*v[1] + v[2]*v[2]);
+    if (length < 0.00001f) return std::array<float, 3>{0.0f, 0.0f, 1.0f};
+    return std::array<float, 3>{v[0]/length, v[1]/length, v[2]/length};
+  };
+  normal = norm(normal);
+  std::array<float, 3> base{};
+  switch (preset) {
+    case MatCapPreset::CoolSlate: base = {0.31f, 0.39f, 0.48f}; break;
+    case MatCapPreset::WarmTerracotta: base = {0.62f, 0.31f, 0.22f}; break;
+    case MatCapPreset::AgedBrass: base = {0.48f, 0.38f, 0.19f}; break;
+    default: base = {0.53f, 0.51f, 0.47f}; break;
+  }
+  const std::array<float, 3> key = norm({-0.38f, 0.58f, 0.72f});
+  float diffuse = std::max(0.0f, normal[0]*key[0] + normal[1]*key[1] + normal[2]*key[2]);
+  float highlight = std::exp(-((normal[0]+0.22f)*(normal[0]+0.22f)*8.0f +
+                               (normal[1]-0.48f)*(normal[1]-0.48f)*10.0f +
+                               (normal[2]-0.86f)*(normal[2]-0.86f)*5.0f));
+  float rim = std::pow(std::clamp(1.0f - std::fabs(normal[2]), 0.0f, 1.0f), 2.4f);
+  float back = std::clamp(-normal[2], 0.0f, 1.0f);
+  float metal = preset == MatCapPreset::AgedBrass ? 1.0f : 0.0f;
+  std::array<float, 3> result{};
+  for (int i = 0; i < 3; ++i) {
+    float hemisphere = 0.70f + 0.25f * diffuse + 0.07f * normal[1] - 0.10f * back;
+    float specular = highlight * (metal ? 0.46f : 0.34f);
+    float rimTint = rim * (i == 2 ? 0.19f : 0.13f);
+    result[i] = std::clamp(base[i] * hemisphere + specular + rimTint, 0.0f, 1.0f);
+  }
+  return result;
+}
+inline float contact_shadow_alpha(float height)
+{
+  return 42.0f * std::exp(-std::max(0.0f, height) * 0.72f);
+}
+inline float contact_shadow_footprint(float scale)
+{
+  return std::clamp(std::fabs(scale) * 0.75f, 0.2f, 2.0f);
+}
+
+inline int gizmo_hit_axis(const std::array<float, 3> &distances, float threshold)
+{
+  int axis = -1;
+  float nearest = threshold;
+  for (int i = 0; i < 3; ++i) if (distances[i] < nearest) { nearest = distances[i]; axis = i; }
+  return axis;
+}
+inline std::array<float, 3> apply_gizmo_axis_drag(std::array<float, 3> value,
+    int axis, float amount, TransformMode mode, bool gridSnap, float gridStep)
+{
+  if (axis < 0 || axis > 2) return value;
+  if (mode == TransformMode::Rotate) value[axis] += amount;
+  else if (mode == TransformMode::Scale) value[axis] = std::max(0.06f, value[axis] + amount);
+  else {
+    value[axis] += amount;
+    if (gridSnap) { float step = std::max(0.001f, gridStep); value[axis] = std::round(value[axis] / step) * step; }
+  }
+  return value;
+}
+inline bool gizmo_drag_commits(bool wasActive, bool isActive) { return wasActive && !isActive; }
+
+enum class DoubleClickTarget { None, Inspector, QuickContext };
+
+inline DoubleClickTarget double_click_target(bool doubleClicked, bool objectHit,
+                                             bool altDown, bool shiftDown)
+{
+  if (!doubleClicked || altDown || shiftDown) return DoubleClickTarget::None;
+  return objectHit ? DoubleClickTarget::Inspector : DoubleClickTarget::QuickContext;
+}
+
+inline bool dismiss_unpinned_context(bool escapePressed, bool pinned)
+{
+  return escapePressed && !pinned;
+}
+
 inline ImVec2 clamp_popup_position(ImVec2 desired, ImVec2 popupSize,
                                    ImVec2 boundsMin, ImVec2 boundsMax)
 {
@@ -87,9 +209,50 @@ inline constexpr int box_outer_edge_count()
   return static_cast<int>(box_outer_edge_indices.size());
 }
 
-inline bool camera_input_allowed(bool canvasHovered, bool viewportWindowHovered)
+struct CameraInputState {
+  bool canvasHovered = false;
+  bool canvasActive = false;
+  bool viewportFocused = false;
+  bool otherWindowHovered = false;
+  bool wantTextInput = false;
+  bool wantCaptureMouse = false; // Deliberately ignored for the active viewport canvas.
+  bool leftDown = false;
+  bool rightDown = false;
+  bool middleDown = false;
+  bool altDown = false;
+  bool shiftDown = false;
+  bool hasWheel = false;
+};
+
+struct CameraInputActions {
+  bool canvasInput = false;
+  bool keyboardInput = false;
+  bool orbit = false;
+  bool pan = false;
+  bool zoomDrag = false;
+  bool fly = false;
+  bool wheelZoom = false;
+};
+
+// Canvas hover/active is the authority for pointer input. Do not consult
+// WantCaptureMouse here: ImGui correctly sets it while the canvas is hovered.
+inline CameraInputActions camera_input_actions(const CameraInputState &state)
 {
-  return canvasHovered && viewportWindowHovered;
+  CameraInputActions actions;
+  actions.canvasInput = (state.canvasHovered || state.canvasActive) &&
+                        !state.otherWindowHovered;
+  actions.keyboardInput = (state.canvasHovered || state.viewportFocused) &&
+                          !state.wantTextInput && !state.otherWindowHovered;
+  actions.orbit = actions.canvasInput && state.rightDown && !state.altDown;
+  actions.pan = actions.canvasInput && (state.middleDown ||
+      (state.leftDown && state.altDown && state.shiftDown));
+  actions.zoomDrag = actions.canvasInput && state.rightDown && state.altDown;
+  actions.fly = actions.keyboardInput && state.rightDown && !state.altDown;
+  actions.wheelZoom = actions.canvasInput && state.hasWheel;
+  if (actions.canvasInput && state.leftDown && state.altDown && !state.shiftDown &&
+      !state.rightDown)
+    actions.orbit = true;
+  return actions;
 }
 
 inline std::array<float, 2> camera_orbit_delta(float yaw, float pitch,
