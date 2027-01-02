@@ -62,14 +62,6 @@ void EditorApp::log(const char *fmt, ...)
   va_end(ap);
 }
 
-void EditorApp::output(const char *fmt, ...)
-{
-  va_list ap;
-  va_start(ap, fmt);
-  log_v(outputLogs, fmt, ap);
-  latestLog = outputLogs.back();
-  va_end(ap);
-}
 
 void EditorApp::asset_log(const char *fmt, ...)
 {
@@ -140,6 +132,8 @@ void EditorApp::open_scene(const std::string &file)
     cam.topDown = doc.topDown;
     cam.preset = doc.topDown ? CameraPreset::Top : CameraPreset::Perspective;
     cam.dist = doc.viewDistance;
+    shading = (ShadingMode)doc.shadingMode;
+    matcapPreset = (MatCapPreset)doc.matcapPreset;
     for (int i = 0; i < 3; ++i) cam.target[i] = doc.viewTarget[i];
     animTime = 0;
     animPlaying = animationPreview = false;
@@ -154,6 +148,8 @@ void EditorApp::open_scene(const std::string &file)
 void EditorApp::save_scene(const std::string &file)
 {
   std::string err;
+  doc.shadingMode = (int)shading;
+  doc.matcapPreset = (int)matcapPreset;
   doc.topDown = cam.topDown;
   doc.viewDistance = cam.dist;
   for (int i = 0; i < 3; ++i) doc.viewTarget[i] = cam.target[i];
@@ -251,7 +247,7 @@ void EditorApp::advance_animation(float dt)
 
 void EditorApp::launch_game()
 {
-  output("play is not configured for this workspace");
+  log("play is not configured for this workspace");
 }
 
 //------------------------------------------------------------ imgui glue ----
@@ -823,7 +819,7 @@ int run_editor(EditorApp &app, int argc, char **argv)
 int editor_self_test()
 {
   int checks = 0, failed = 0;
-  auto check = [&](bool ok) { ++checks; if (!ok) ++failed; };
+  auto check = [&](bool ok) { ++checks; if (!ok) { ++failed; std::fprintf(stderr, "self-test check %d failed\n", checks); } };
 
   SceneDoc d;
   d.reset();
@@ -850,6 +846,88 @@ int editor_self_test()
   check(ln && ln->name == "Cube" && ln->pos[0] == 5.0f);
   check(loaded.environment.sunElevation == Environment{}.sunElevation);
   check(loaded.find(b) && loaded.find(b)->light.type == "Point");
+
+  const std::string appBlk = "templates/minimal_workspace/application.blk";
+  const std::string levelBlk = "templates/minimal_workspace/levels/test.level.blk";
+  DataBlockDocument parsed;
+  check(d.parse_blk(appBlk, parsed, &err) && !parsed.blocks.empty());
+  check(d.parse_blk(levelBlk, parsed, &err));
+  check(d.parse_blk("samples/dngSceneViewer/prog/gameBase/gamedata/templates/lights.blk", parsed, &err) &&
+        parsed.blocks.size() > 10 && parsed.blocks[0].name == "local_light");
+  check(d.parse_blk("samples/dngSceneViewer/prog/gameBase/gamedata/templates/viewer.entities.blk", parsed, &err) &&
+        parsed.blocks.size() > 10);
+  bool hasLevelEntity = false;
+  bool hasTransform = false;
+  std::function<void(const DataBlockNode &)> inspectBlocks = [&](const DataBlockNode &block) {
+    if (block.name == "level" || block.name == "player") hasLevelEntity = true;
+    for (const auto &value : block.values)
+      if (value.name == "transform" || value.name == "base_transform") hasTransform = true;
+    for (const auto &child : block.children) inspectBlocks(child);
+  };
+  for (const auto &block : parsed.blocks) inspectBlocks(block);
+  check(hasLevelEntity && hasTransform);
+  const fs::path malformed = fs::temp_directory_path() / "dagor_studio_bad.blk";
+  { std::ofstream out(malformed); out << "broken {\n value:r=1\n child {\n"; }
+  check(!d.parse_blk(malformed.string(), parsed, &err) && err.find("line 4:") != std::string::npos);
+  fs::remove(malformed);
+  SceneDoc blkScene;
+  blkScene.reset();
+  check(blkScene.import_blk("samples/dngSceneViewer/prog/gameBase/gamedata/templates/lights.blk", &err));
+  bool foundLight = false;
+  for (const Node &node : blkScene.nodes)
+    if (node.name == "local_light" && node.type == "Light") foundLight = true;
+  check(foundLight);
+  bool mappedLightRadius = false;
+  for (const Node &node : blkScene.nodes)
+    if (node.name == "local_light" && node.type == "Light" && node.light.range == 8.0f)
+      mappedLightRadius = true;
+  check(mappedLightRadius);
+  bool mappedLightColor = false;
+  for (const Node &node : blkScene.nodes)
+    if (node.name == "local_light" && node.type == "Light" &&
+        node.light.color[0] > 0.9f && node.light.color[1] > 0.9f)
+      mappedLightColor = true;
+  check(mappedLightColor);
+
+  SceneDoc entityScene;
+  entityScene.reset();
+  check(entityScene.import_blk("samples/dngSceneViewer/prog/gameBase/gamedata/templates/viewer.entities.blk", &err));
+  const Node *levelEntity = nullptr;
+  const Node *playerEntity = nullptr;
+  for (const Node &node : entityScene.nodes) {
+    if (node.name == "level" && node.parent == 1) levelEntity = &node;
+    if (node.name == "player" && node.parent == 1) playerEntity = &node;
+  }
+  check(levelEntity && playerEntity && levelEntity->type == "Entity" &&
+        !levelEntity->props.empty() && !playerEntity->props.empty() &&
+        levelEntity->tags.find("template=\"replicating\"") != std::string::npos);
+  bool playerHasChild = false;
+  for (const Node &node : entityScene.nodes)
+    if (playerEntity && node.parent == playerEntity->id) playerHasChild = true;
+  check(playerHasChild);
+
+  SceneDoc fullState;
+  fullState.reset();
+  const int floorId = fullState.add_node("Floor", "Box", 1);
+  fullState.find(floorId)->scale[0] = 12.0f;
+  fullState.find(floorId)->material = "concrete";
+  const int coverOne = fullState.add_node("Cover One", "Box", floorId);
+  fullState.find(coverOne)->pos[0] = -2.0f;
+  const int coverTwo = fullState.add_node("Cover Two", "Box", floorId);
+  fullState.find(coverTwo)->pos[0] = 2.0f;
+  const int lightId = fullState.add_node("Key Light", "Light", 1);
+  fullState.find(lightId)->light.intensity = 4.25f;
+  fullState.shadingMode = 3;
+  fullState.matcapPreset = 2;
+  check(fullState.save_json(tmp.string(), &err));
+  SceneDoc fullStateLoaded;
+  check(fullStateLoaded.load_json(tmp.string(), &err));
+  check(fullStateLoaded.find(coverOne) && fullStateLoaded.find(coverOne)->parent == floorId &&
+        fullStateLoaded.find(coverTwo) && fullStateLoaded.find(coverTwo)->parent == floorId);
+  check(fullStateLoaded.find(floorId) && fullStateLoaded.find(floorId)->material == "concrete" &&
+        fullStateLoaded.find(floorId)->scale[0] == 12.0f);
+  check(fullStateLoaded.find(lightId) && fullStateLoaded.find(lightId)->light.intensity == 4.25f);
+  check(fullStateLoaded.shadingMode == 3 && fullStateLoaded.matcapPreset == 2);
 
   d.environment.sunElevation = 27.5f;
   d.environment.sunAzimuth = 142.0f;
@@ -902,8 +980,14 @@ int editor_self_test()
   check(oldScene.load_json(legacy.string(), &err));
   const Node *oldLight = oldScene.find(2);
   check(oldScene.environment.sunIntensity == Environment{}.sunIntensity &&
-        oldScene.environment.tonemap == "ACES" && oldLight && oldLight->light.type == "Point");
+        oldScene.environment.tonemap == "ACES" && oldLight && oldLight->light.type == "Point" &&
+        oldScene.shadingMode == 3 && oldScene.matcapPreset == 0);
   fs::remove(legacy);
+  d.shadingMode = 0;
+  d.matcapPreset = 3;
+  check(d.save_json(tmp.string(), &err));
+  SceneDoc shadingLoaded;
+  check(shadingLoaded.load_json(tmp.string(), &err) && shadingLoaded.shadingMode == 0 && shadingLoaded.matcapPreset == 3);
   fs::remove(tmp);
   fs::remove(tmp.string() + ".height.json");
 

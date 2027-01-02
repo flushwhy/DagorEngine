@@ -61,10 +61,11 @@ struct EditorApp {
   std::string fsDir = "templates/minimal_workspace";
   std::vector<std::string> fsBackHistory;
   char scenePath[260] = "templates/minimal_workspace/scene.json";
-  char projectPath[260] = "templates/minimal_workspace";
+  std::string selectedBlkPath;
+  DataBlockDocument blkPreview;
+  std::string blkPreviewError;
 
   std::vector<std::string> logs;
-  std::vector<std::string> outputLogs;
   std::vector<std::string> assetLogs;
   std::string latestLog;
 
@@ -90,7 +91,6 @@ struct EditorApp {
   void advance_animation(float dt);
 
   void log(const char *fmt, ...);
-  void output(const char *fmt, ...);
   void asset_log(const char *fmt, ...);
   void new_scene();
   void snapshot();

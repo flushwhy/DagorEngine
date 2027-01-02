@@ -7,6 +7,7 @@
 #include <cctype>
 #include <filesystem>
 #include <functional>
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -135,6 +136,7 @@ void draw_filesystem_panel(EditorApp &app)
     });
   }
 
+  bool openBlkPreview = false;
   for (const std::string &file : files) {
     if (!matches_search(file)) continue;
     const fs::path full = fs::path(app.fsDir) / file;
@@ -154,9 +156,57 @@ void draw_filesystem_panel(EditorApp &app)
     }
     draw_row(file, kind, *tint, [&]() {
       if (ext == ".json") app.open_scene(full.string());
-      else if (ext == ".blk") app.log("select .blk (use File > Import .level.blk): %s", file.c_str());
+      else if (ext == ".blk") {
+        app.selectedBlkPath = full.string();
+        app.blkPreviewError.clear();
+        if (!app.doc.parse_blk(app.selectedBlkPath, app.blkPreview, &app.blkPreviewError))
+          app.log("DataBlock preview failed: %s", app.blkPreviewError.c_str());
+        else app.log("opened DataBlock preview: %s", file.c_str());
+        openBlkPreview = true;
+      }
       else app.asset_log("selected %s", file.c_str());
     });
+  }
+  if (openBlkPreview) ImGui::OpenPopup("datablock_preview");
+  if (ImGui::BeginPopup("datablock_preview")) {
+    ImGui::TextUnformatted(app.selectedBlkPath.c_str());
+    ImGui::Separator();
+    if (!app.blkPreviewError.empty()) {
+      ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.30f, 1.0f), "%s", app.blkPreviewError.c_str());
+    } else {
+      std::function<void(const DataBlockNode &)> draw_block = [&](const DataBlockNode &block) {
+        ImGui::PushID(&block);
+        const std::string blockLabel = block.name + "  (line " + std::to_string(block.line) + ")";
+        if (ImGui::TreeNode(blockLabel.c_str())) {
+          for (const auto &value : block.values) {
+            const std::string type = value.type.empty() ? "string?" : value.type;
+            ImGui::BulletText("%s : %s = %s  [line %d]", value.name.c_str(), type.c_str(), value.value.c_str(), value.line);
+          }
+          for (const auto &child : block.children) draw_block(child);
+          ImGui::TreePop();
+        }
+        ImGui::PopID();
+      };
+      for (const auto &block : app.blkPreview.blocks) draw_block(block);
+    }
+    ImGui::Separator();
+    const bool canImport = app.blkPreviewError.empty() &&
+        (app.selectedBlkPath.find(".level.blk") != std::string::npos ||
+         app.selectedBlkPath.find("entities") != std::string::npos ||
+         app.selectedBlkPath.find("lights.blk") != std::string::npos);
+    ImGui::BeginDisabled(!canImport);
+    if (ImGui::Button("Import to Scene")) {
+      std::string error;
+      if (app.doc.import_blk(app.selectedBlkPath, &error)) {
+        app.sceneDirty = true;
+        app.asset_log("imported DataBlock %s", app.selectedBlkPath.c_str());
+        ImGui::CloseCurrentPopup();
+      } else app.log("DataBlock import failed: %s", error.c_str());
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button("Close")) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
   }
   ImGui::EndChild();
   ImGui::End();

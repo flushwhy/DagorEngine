@@ -137,3 +137,20 @@ and a subtle Fresnel rim to help objects sit clearly in the scene.
 ### Neutral charcoal theme and status
 
 Studio uses a calm matte-charcoal interface with restrained blue selection accents, soft mint scene markers, and sky-blue asset folders. The bottom status strip shows compact error and warning count pills beside the save state.
+
+
+## Dagor DataBlock files and viewport state
+
+The Assets panel opens `.blk` files in a read-only structured preview. The
+preview shows nested blocks and typed values, reports parse errors with a line
+number, and offers **Import to Scene** for level, entity, and light files.
+File → Import selected `.blk` imports the last selected file, or the first
+`*.level.blk` found under the project's `levels/` folder.
+
+Studio uses a small C++20 text DataBlock reader in its standalone target. It
+handles nested blocks, typed parameters, quoted names and strings, comments,
+and common array/matrix values. It does not resolve Dagor `import` directives
+or expand ECS templates; those source references remain visible in the preview.
+
+SceneDoc JSON stores the viewport shading mode and MatCap preset with the
+editor view. Older scenes default to MatCap with Studio Clay.

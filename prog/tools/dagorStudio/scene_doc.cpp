@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <fstream>
 #include <sstream>
+#include <cctype>
+#include <cstdlib>
 
 using json = nlohmann::json;
 static constexpr int terrainCells = 64 * 64;
@@ -98,7 +100,8 @@ std::string SceneDoc::to_json() const
   json j = {{"version", 2}, {"next_id", nextId}, {"nodes", json::array()},
             {"environment", environmentJson},
             {"duration", duration}, {"fps", fps}, {"events", json::array()},
-            {"editor_view", {{"top_down", topDown}, {"target", viewTarget}, {"distance", viewDistance}}}};
+            {"editor_view", {{"top_down", topDown}, {"target", viewTarget}, {"distance", viewDistance},
+                              {"shading", shadingMode}, {"matcap", matcapPreset}}}};
   for (const Node &n : nodes) {
     json o = {{"id", n.id}, {"name", n.name}, {"type", n.type}, {"parent", n.parent},
               {"visible", n.visible}, {"pos", n.pos}, {"rot", n.rot}, {"scale", n.scale},
@@ -152,6 +155,8 @@ bool SceneDoc::load_json(const std::string &file, std::string *err)
       state.topDown = view.value("top_down", false);
       if (view.contains("target")) state.viewTarget = view.at("target").get<std::array<float, 3>>();
       state.viewDistance = std::clamp(view.value("distance", 24.0f), 4.0f, 120.0f);
+      state.shadingMode = std::clamp(view.value("shading", 3), 0, 3);
+      state.matcapPreset = std::clamp(view.value("matcap", 0), 0, 3);
     }
     if (j.contains("environment")) {
       const auto &env = j.at("environment");
@@ -249,21 +254,107 @@ bool SceneDoc::load_json(const std::string &file, std::string *err)
   }
 }
 
+static std::string lower_text(std::string value)
+{
+  for (char &c : value) c = (char)std::tolower((unsigned char)c);
+  return value;
+}
+
+static std::vector<float> parse_numbers(const std::string &text)
+{
+  std::vector<float> values;
+  const char *at = text.c_str();
+  while (*at) {
+    if ((*at >= '0' && *at <= '9') || *at == '-' || *at == '+' || *at == '.') {
+      char *end = nullptr;
+      float value = std::strtof(at, &end);
+      if (end != at) { values.push_back(value); at = end; continue; }
+    }
+    ++at;
+  }
+  return values;
+}
+
+static void collect_block_values(const DataBlockNode &block,
+                                 std::vector<const DataBlockValue *> &values)
+{
+  for (const auto &value : block.values) values.push_back(&value);
+  for (const auto &child : block.children) collect_block_values(child, values);
+}
+
+static void import_block_nodes(SceneDoc &doc, const DataBlockNode &block, int parent)
+{
+  const std::string lowerName = lower_text(block.name);
+  std::string type = "Entity";
+  if (lowerName.find("light") != std::string::npos) type = "Light";
+  else if (lowerName.find("camera") != std::string::npos) type = "Camera";
+  else if (lowerName.find("box") != std::string::npos) type = "Box";
+  else if (lowerName.find("sphere") != std::string::npos) type = "Sphere";
+  else if (lowerName.find("plane") != std::string::npos) type = "Plane";
+  else if (lowerName.find("group") != std::string::npos) type = "Group";
+
+  const int id = doc.add_node(block.name, type, parent);
+  Node *node = doc.find(id);
+  std::vector<const DataBlockValue *> values;
+  collect_block_values(block, values);
+  for (const DataBlockValue *entry : values) {
+    const DataBlockValue &value = *entry;
+    node->props.emplace_back(value.name + (value.type.empty() ? "" : ":" + value.type), value.value);
+    const std::string key = lower_text(value.name);
+    const auto numbers = parse_numbers(value.value);
+    if ((key == "pos" || key == "position" || key == "transform__position") && numbers.size() >= 3)
+      for (int i = 0; i < 3; ++i) node->pos[i] = numbers[i];
+    else if ((key == "scale" || key == "transform__scale") && numbers.size() >= 3)
+      for (int i = 0; i < 3; ++i) node->scale[i] = numbers[i];
+    else if ((key == "rot" || key == "rotation") && numbers.size() >= 3)
+      for (int i = 0; i < 3; ++i) node->rot[i] = numbers[i];
+    else if (key == "transform" && numbers.size() >= 12) {
+      node->pos[0] = numbers[numbers.size() - 3];
+      node->pos[1] = numbers[numbers.size() - 2];
+      node->pos[2] = numbers[numbers.size() - 1];
+    } else if ((key == "color" || key == "light__color") && numbers.size() >= 3) {
+      for (int i = 0; i < 3; ++i) node->color[i] = numbers[i] > 1.0f ? numbers[i] / 255.0f : numbers[i];
+      node->color[3] = numbers.size() > 3
+          ? (numbers[3] > 1.0f ? numbers[3] / 255.0f : numbers[3]) : 1.0f;
+      node->useColor = true;
+      if (type == "Light") node->light.color = {node->color[0], node->color[1], node->color[2]};
+    } else if (key == "light__brightness" || key == "light__intensity" || key == "intensity") {
+      if (!numbers.empty()) node->light.intensity = numbers[0];
+    } else if (key == "light__max_radius" || key == "light__radius" || key == "range") {
+      if (!numbers.empty()) node->light.range = numbers[0];
+    } else if (key == "_tags" || key == "tags") {
+      if (!node->tags.empty()) node->tags += "; ";
+      node->tags += "tags=" + value.value;
+    } else if (key == "_use" || key == "_template" || key == "template") {
+      if (!node->tags.empty()) node->tags += "; ";
+      node->tags += "template=" + value.value;
+    } else if (key == "type" && (value.value == "Box" || value.value == "Sphere" ||
+               value.value == "Plane" || value.value == "Light" || value.value == "Camera"))
+      node->type = value.value;
+    else if (key == "material") node->material = value.value;
+  }
+  for (const auto &child : block.children) import_block_nodes(doc, child, id);
+}
+
+bool SceneDoc::parse_blk(const std::string &file, DataBlockDocument &document,
+                         std::string *err) const
+{
+  std::string error;
+  const bool ok = load_data_block(file, document, error);
+  if (!ok && err) *err = error;
+  return ok;
+}
+
 bool SceneDoc::import_blk(const std::string &file, std::string *err)
 {
-  std::ifstream in(file);
-  if (!in) { if (err) *err = "cannot open " + file; return false; }
-  std::string line;
-  int count = 0;
-  while (std::getline(in, line)) {
-    auto p = line.find("name");
-    if (p == std::string::npos) continue;
-    auto a = line.find('"', p), b = a == std::string::npos ? a : line.find('"', a + 1);
-    if (b == std::string::npos) continue;
-    if (!count) snapshot();
-    add_node(line.substr(a + 1, b - a - 1), "Node");
-    ++count;
+  DataBlockDocument document;
+  if (!parse_blk(file, document, err)) return false;
+  if (document.blocks.empty()) { if (err) *err = "line 1: file has no blocks"; return false; }
+  snapshot();
+  for (const auto &block : document.blocks) {
+    if (block.name == "Root") {
+      for (const auto &child : block.children) import_block_nodes(*this, child, 1);
+    } else import_block_nodes(*this, block, 1);
   }
-  if (!count && err) *err = "no named objects in " + file;
-  return count != 0;
+  return true;
 }
