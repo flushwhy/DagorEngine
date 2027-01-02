@@ -70,8 +70,8 @@ The floating transform popover uses red, green, and blue numeric fields for
 X, Y, and Z across Position, Rotation, and Scale. A small RGB orientation
 gizmo in the viewport corner tracks the current camera view. The viewport
 uses a slate-blue sky fading to a misty horizon, with minor and major grid
-lines that soften into distance fog. Asset Drawer
-entries use compact type-colored tiles for common asset families.
+lines that soften into distance fog. The right column stacks the Outliner above
+a compact Assets list, leaving the 3D Viewport full-height down to the status bar.
 
 ## Viewport camera controls
 
@@ -109,11 +109,14 @@ Inspector to keep it open as a separate movable window.
 
 ## Editor layout and transform gizmos
 
-The main Viewport, Outliner, top menu, and bottom bar stay anchored to the
-editor window by default. Drag the slim divider to change the Viewport /
-Outliner split, or adjust the drawer divider when Asset Drawer or Output Log
-is open. Choose **View → Unlock Layout** only when you want freely movable
-panels. Contextual Inspector popovers remain independently movable when pinned.
+The main Viewport, right-column Outliner and Assets panels, top menu, and
+bottom bar stay anchored to the editor window by default. Drag the vertical
+divider to change the Viewport / right-column split, or the thin horizontal
+divider between Outliner and Assets to change their heights. Assets no longer
+takes space from the Viewport. Toggle Output Log from the bottom status bar;
+it opens below the Viewport only when requested. Choose **View → Unlock Layout**
+only when you want freely movable panels. Contextual Inspector popovers remain
+independently movable when pinned.
 
 Select an object and choose **Move**, **Rotate**, or **Scale** in the viewport
 tool strip. Drag the red X, green Y, or blue Z handle to edit that axis. Move

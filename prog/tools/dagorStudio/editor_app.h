@@ -33,11 +33,12 @@ struct EditorApp {
   bool showInspectorFallback = false;
   bool rightRailOpen = true;
   bool showGrid = true;
-  bool assetDrawerOpen = false;
+  bool assetDrawerOpen = true;
   bool outputDrawerOpen = false;
   bool layoutUnlocked = false;
   float rightPanelWidth = 300.0f;
   float drawerPanelHeight = 190.0f;
+  float rightPanelSplit = 0.0f;
   bool perspectiveView = true;
   ShadingMode shading = ShadingMode::MatCap;
   MatCapPreset matcapPreset = MatCapPreset::StudioClay;

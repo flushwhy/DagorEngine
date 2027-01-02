@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <cctype>
-#include <cstdio>
 #include <filesystem>
 #include <functional>
 #include <string>
@@ -12,51 +11,48 @@
 
 void draw_filesystem_panel(EditorApp &app)
 {
-  ImGui::PushStyleColor(ImGuiCol_WindowBg, StudioTheme::tokens().panelBg);
-  ImGui::Begin("Asset Drawer", nullptr, main_panel_window_flags(app.layoutUnlocked));
-  StudioTheme::card_header("Asset Drawer", "Project files");
   namespace fs = std::filesystem;
+  ImGui::PushStyleColor(ImGuiCol_WindowBg, StudioTheme::tokens().panelBg);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(9.0f, 8.0f));
+  ImGui::Begin("Asset Drawer", nullptr, main_panel_window_flags(app.layoutUnlocked) | ImGuiWindowFlags_NoTitleBar);
 
-  static char buf[260];
   static char search[128] = "";
-  static std::string lastDir;
-  if (lastDir != app.fsDir) {
-    std::snprintf(buf, sizeof(buf), "%s", app.fsDir.c_str());
-    lastDir = app.fsDir;
-  }
+  fs::path current(app.fsDir);
+  const std::string folderName = current.filename().empty()
+      ? current.root_name().string() + current.root_directory().string()
+      : current.filename().string();
 
-  ImGui::SetNextItemWidth(-70);
-  ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 12.0f);
+  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(7.0f, 3.0f));
+  ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 7.0f);
+  if (ImGui::SmallButton("↑")) {
+    if (current.has_parent_path()) app.fsDir = current.parent_path().string();
+  }
+  ImGui::SameLine(0.0f, 7.0f);
+  ImGui::AlignTextToFramePadding();
+  ImGui::PushStyleColor(ImGuiCol_Text, StudioTheme::tokens().folder);
+  ImGui::Text("%.22s", folderName.c_str());
+  ImGui::PopStyleColor();
+  ImGui::PopStyleVar(2);
+
+  ImGui::SetNextItemWidth(-1.0f);
+  ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 8.0f);
   ImGui::PushStyleColor(ImGuiCol_FrameBg, StudioTheme::tokens().elevatedBg);
-  ImGui::InputTextWithHint("##root", "Search or enter a folder path...", buf, sizeof(buf));
+  ImGui::InputTextWithHint("##asset_search", "Search assets...", search, sizeof(search));
   ImGui::PopStyleColor();
   ImGui::PopStyleVar();
-  ImGui::SameLine();
-  if (ImGui::Button("Go")) {
-    app.fsDir = buf;
-    app.log("filesystem root: %s", app.fsDir.c_str());
-  }
-  if (ImGui::Button("Up")) {
-    fs::path p(app.fsDir);
-    if (p.has_parent_path()) app.fsDir = p.parent_path().string();
-  }
-  ImGui::SameLine();
-  ImGui::SetNextItemWidth(-1.0f);
-  ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 12.0f);
-  ImGui::InputTextWithHint("##asset_search", "Search assets...", search, sizeof(search));
-  ImGui::PopStyleVar();
-  ImGui::TextDisabled("%s", app.fsDir.c_str());
   ImGui::Separator();
 
   std::vector<std::string> dirs, files;
   std::error_code ec;
   for (fs::directory_iterator it{app.fsDir, ec}, end; it != end && !ec; it.increment(ec)) {
-    std::string name = it->path().filename().string();
+    const std::string name = it->path().filename().string();
+    if (name.empty() || name[0] == '.') continue;
     if (it->is_directory(ec)) dirs.push_back(name);
     else files.push_back(name);
   }
   std::sort(dirs.begin(), dirs.end());
   std::sort(files.begin(), files.end());
+
   auto matches_search = [&](const std::string &name) {
     if (!search[0]) return true;
     std::string value = name;
@@ -69,54 +65,54 @@ void draw_filesystem_panel(EditorApp &app)
   };
 
   ImGui::BeginChild("entries", ImVec2(0, 0), false);
-  const float tileWidth = 148.0f;
-  const int tileColumns = std::max(1, (int)(ImGui::GetContentRegionAvail().x / (tileWidth + 7.0f)));
-  int tileColumn = 0;
-  auto draw_tile = [&](const std::string &name, const char *kind, const ImVec4 &tint,
-                       const std::function<void()> &activate) {
+  auto draw_row = [&](const std::string &name, const char *kind, const ImVec4 &tint,
+                      const std::function<void()> &activate) {
     ImGui::PushID(name.c_str());
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, StudioTheme::tokens().elevatedBg);
-    ImGui::PushStyleColor(ImGuiCol_Border, tint);
-    ImGui::BeginChild("tile", ImVec2(tileWidth, 66.0f), ImGuiChildFlags_Borders,
-        ImGuiWindowFlags_NoScrollbar);
-    ImGui::TextColored(tint, "%s", kind);
-    ImGui::TextDisabled("%.19s", name.c_str());
-    if (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) activate();
-    ImGui::EndChild();
-    ImGui::PopStyleColor(2);
+    ImGui::PushStyleColor(ImGuiCol_Text, tint);
+    ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(tint.x, tint.y, tint.z, 0.14f));
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(tint.x, tint.y, tint.z, 0.24f));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 4.0f));
+    const std::string label = std::string(kind) + "   " + name;
+    if (ImGui::Selectable(label.c_str(), false, ImGuiSelectableFlags_None,
+                         ImVec2(0.0f, 25.0f))) activate();
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor(3);
     ImGui::PopID();
-    ++tileColumn;
-    if (tileColumn >= tileColumns) {
-      ImGui::NewLine();
-      tileColumn = 0;
-    } else {
-      ImGui::SameLine(0.0f, 7.0f);
-    }
   };
-  for (const std::string &d : dirs) {
-    if (!matches_search(d)) continue;
-    draw_tile(d, "FOLDER", StudioTheme::tokens().folder, [&]() {
-      app.fsDir = (fs::path(app.fsDir) / d).string();
+
+  for (const std::string &dir : dirs) {
+    if (!matches_search(dir)) continue;
+    draw_row(dir, "▸", StudioTheme::tokens().folder, [&]() {
+      app.fsDir = (fs::path(app.fsDir) / dir).string();
       app.asset_log("browse %s", app.fsDir.c_str());
     });
   }
-  for (const std::string &f : files) {
-    if (!matches_search(f)) continue;
-    fs::path full = fs::path(app.fsDir) / f;
-    std::string ext = full.extension().string();
+
+  for (const std::string &file : files) {
+    if (!matches_search(file)) continue;
+    const fs::path full = fs::path(app.fsDir) / file;
+    const std::string ext = full.extension().string();
     const ImVec4 *tint = &StudioTheme::tokens().mesh;
     const char *kind = "MESH";
-    if (ext == ".png" || ext == ".jpg" || ext == ".tga") { tint = &StudioTheme::tokens().texture; kind = "TEXTURE"; }
-    else if (ext == ".mat" || ext == ".json") { tint = &StudioTheme::tokens().material; kind = "MATERIAL"; }
-    else if (ext == ".glsl" || ext == ".shader") { tint = &StudioTheme::tokens().shader; kind = "SHADER"; }
-    else if (ext == ".wav" || ext == ".ogg") { tint = &StudioTheme::tokens().audio; kind = "AUDIO"; }
-    draw_tile(f, kind, *tint, [&]() {
+    if (ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".tga") {
+      tint = &StudioTheme::tokens().texture; kind = "IMG";
+    } else if (ext == ".mat" || ext == ".json") {
+      tint = &StudioTheme::tokens().material; kind = "MAT";
+    } else if (ext == ".glsl" || ext == ".shader") {
+      tint = &StudioTheme::tokens().shader; kind = "SHD";
+    } else if (ext == ".wav" || ext == ".ogg") {
+      tint = &StudioTheme::tokens().audio; kind = "AUD";
+    } else if (ext == ".cpp" || ext == ".h" || ext == ".hpp") {
+      tint = &StudioTheme::tokens().mutedText; kind = "SRC";
+    }
+    draw_row(file, kind, *tint, [&]() {
       if (ext == ".json") app.open_scene(full.string());
-      else if (ext == ".blk") app.log("select .blk (use File > Import .level.blk): %s", f.c_str());
-      else app.asset_log("selected %s", f.c_str());
+      else if (ext == ".blk") app.log("select .blk (use File > Import .level.blk): %s", file.c_str());
+      else app.asset_log("selected %s", file.c_str());
     });
   }
   ImGui::EndChild();
   ImGui::End();
+  ImGui::PopStyleVar();
   ImGui::PopStyleColor();
 }
