@@ -139,6 +139,18 @@ and a subtle Fresnel rim to help objects sit clearly in the scene.
 Studio uses a calm matte-charcoal interface with restrained blue selection accents, soft mint scene markers, and sky-blue asset folders. The bottom status strip shows compact error and warning count pills beside the save state.
 
 
+## Embedded Play mode
+
+Press **Play** or **F5** to run the current scene inside Studio. Studio snapshots
+SceneDoc in memory before starting; the saved scene file is never changed by
+runtime movement. A named Player, Hero, or Character is bound first, then the
+selected object or first scene object. Empty scenes use a gentle camera-move
+fallback. Use **W/A/S/D** to move, **Space** to jump, and **Shift** to sprint.
+The simulation advances at a fixed 60 Hz with simple gravity and a Y=0 ground
+plane. Saving is disabled while Play is active. Press **Stop**, **Esc**, or **F5**
+again to end the session. Stop restores the exact editor scene, selection, dirty
+state, and camera from the snapshot.
+
 ## Dagor DataBlock files and viewport state
 
 The Assets panel opens `.blk` files in a read-only structured preview. The

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "scene_doc.h"
+#include "play_session.h"
 #include <imgui.h>
 
 #include <string>
@@ -56,6 +57,17 @@ struct EditorApp {
   ImVec2 viewportMin{};
   ImVec2 viewportMax{};
   bool smokeTest = false;
+  bool playing = false;
+  PlaySession playSession;
+  SceneDoc playSnapshot;
+  EditorCamera playCameraSnapshot;
+  int playSelectedSnapshot = 1;
+  bool playDirtySnapshot = false;
+  TransformMode playTransformSnapshot = TransformMode::Select;
+  Workspace playWorkspaceSnapshot = Workspace::Scene;
+  bool playContextOpenSnapshot = false;
+  bool playContextPinnedSnapshot = false;
+  bool playQuickContextSnapshot = false;
 
   std::string projectDir = "templates/minimal_workspace";
   std::string fsDir = "templates/minimal_workspace";
@@ -102,6 +114,9 @@ struct EditorApp {
   void reset_height();
   void apply_brush(int cx, int cy);
   void launch_game();
+  void start_play();
+  void stop_play();
+  void advance_play(const PlayInput &input, float frameSeconds);
 };
 
 // Panels (each lives in its own small file).

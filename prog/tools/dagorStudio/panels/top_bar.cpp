@@ -97,7 +97,7 @@ void draw_top_bar(EditorApp &app)
     ImGui::EndPopup();
   }
   ImGui::SameLine();
-  if (ImGui::Button("Play")) app.launch_game();
+  if (ImGui::Button(app.playing ? "Stop" : "Play")) app.launch_game();
   ImGui::SameLine();
   ImGui::TextColored(app.sceneDirty ? ImVec4(0.88f, 0.69f, 0.38f, 1.0f)
                                     : ImVec4(0.48f, 0.73f, 0.66f, 1.0f),

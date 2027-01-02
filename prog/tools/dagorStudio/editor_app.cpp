@@ -147,6 +147,10 @@ void EditorApp::open_scene(const std::string &file)
 
 void EditorApp::save_scene(const std::string &file)
 {
+  if (playing) {
+    log("save is disabled during Play; stop to save the editor scene");
+    return;
+  }
   std::string err;
   doc.shadingMode = (int)shading;
   doc.matcapPreset = (int)matcapPreset;
@@ -247,7 +251,73 @@ void EditorApp::advance_animation(float dt)
 
 void EditorApp::launch_game()
 {
-  log("play is not configured for this workspace");
+  if (playing) stop_play();
+  else start_play();
+}
+
+void EditorApp::start_play()
+{
+  if (playing) return;
+  playSnapshot = doc;
+  playCameraSnapshot = cam;
+  playSelectedSnapshot = selected;
+  playDirtySnapshot = sceneDirty;
+  playTransformSnapshot = transform;
+  playWorkspaceSnapshot = workspace;
+  playContextOpenSnapshot = contextInspectorOpen;
+  playContextPinnedSnapshot = contextInspectorPinned;
+  playQuickContextSnapshot = quickContextOpen;
+
+  doc.viewTarget = {cam.target[0], cam.target[1], cam.target[2]};
+  playSession.start(doc, selected);
+  playing = true;
+  transform = TransformMode::Select;
+  workspace = Workspace::Scene;
+  contextInspectorOpen = contextInspectorPinned = quickContextOpen = false;
+  contextPositionInitialized = false;
+  log("Play started%s", playSession.cameraFallback ? " (camera fallback)" : "");
+#if defined(FLEEB_PLUGIN_ENET_ENABLED)
+  log("Play plugin status: ENet available (compiled in; not activated)");
+#endif
+#if defined(FLEEB_PLUGIN_STEAMAUDIO_ENABLED)
+  log("Play plugin status: Steam Audio available (compiled in; not activated)");
+#endif
+#if defined(FLEEB_PLUGIN_RIVE_ENABLED)
+  log("Play plugin status: Rive available (compiled in; not activated)");
+#endif
+}
+
+void EditorApp::stop_play()
+{
+  if (!playing) return;
+  const float duration = playSession.elapsed;
+  doc = playSnapshot;
+  cam = playCameraSnapshot;
+  selected = playSelectedSnapshot;
+  sceneDirty = playDirtySnapshot;
+  transform = playTransformSnapshot;
+  workspace = playWorkspaceSnapshot;
+  contextInspectorOpen = playContextOpenSnapshot;
+  contextInspectorPinned = playContextPinnedSnapshot;
+  quickContextOpen = playQuickContextSnapshot;
+  playSession.active = false;
+  playing = false;
+  log("Play stopped after %.2fs", duration);
+}
+
+void EditorApp::advance_play(const PlayInput &input, float frameSeconds)
+{
+  if (!playing) return;
+  const float dt = std::clamp(frameSeconds, 0.0f, 0.1f);
+  playSession.step(doc, input, cam.yaw, dt);
+  if (playSession.cameraFallback) {
+    for (int axis = 0; axis < 3; ++axis)
+      cam.target[axis] = doc.viewTarget[axis];
+  }
+  if (dt > 0.0001f) {
+    const float instantFps = 1.0f / dt;
+    playSession.fps += (instantFps - playSession.fps) * 0.12f;
+  }
 }
 
 //------------------------------------------------------------ imgui glue ----
@@ -463,6 +533,10 @@ static void handle_shortcuts(EditorApp &app)
   if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_1)) app.workspace = Workspace::Scene;
   if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_2)) app.workspace = Workspace::Landscape;
   if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_3)) app.workspace = Workspace::Animation;
+  if (ImGui::IsKeyPressed(ImGuiKey_Escape) && app.playing) {
+    app.stop_play();
+    return;
+  }
   if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
     if (app.contextInspectorOpen &&
         dismiss_unpinned_context(true, app.contextInspectorPinned))
@@ -545,10 +619,39 @@ int run_editor(EditorApp &app, int argc, char **argv)
     feed_input();
     ImGui::NewFrame();
     handle_shortcuts(app);
+    if (app.playing) {
+      PlayInput input;
+      input.forward = IsKeyDown(KEY_W);
+      input.backward = IsKeyDown(KEY_S);
+      input.left = IsKeyDown(KEY_A);
+      input.right = IsKeyDown(KEY_D);
+      input.jump = IsKeyDown(KEY_SPACE);
+      input.sprint = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
+      app.advance_play(input, io.DeltaTime);
+    }
     app.advance_animation(io.DeltaTime);
 
     app.contextPopupHovered = false;
     draw_top_bar(app);
+    if (app.playing) {
+      ImGuiViewport *viewport = ImGui::GetMainViewport();
+      const float pillWidth = 205.0f;
+      ImGui::SetNextWindowPos({viewport->WorkPos.x + (viewport->WorkSize.x - pillWidth) * 0.5f,
+                               viewport->WorkPos.y + 7.0f});
+      ImGui::SetNextWindowSize({pillWidth, 30.0f});
+      ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 14.0f);
+      ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 5.0f));
+      ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.10f, 0.22f, 0.17f, 0.94f));
+      ImGui::Begin("##play_mode_pill", nullptr, ImGuiWindowFlags_NoDecoration |
+          ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+          ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoFocusOnAppearing);
+      ImGui::TextColored(ImVec4(0.55f, 0.88f, 0.69f, 1.0f), "Playing");
+      ImGui::SameLine();
+      ImGui::TextDisabled("Stop  (Esc / F5)");
+      ImGui::End();
+      ImGui::PopStyleColor();
+      ImGui::PopStyleVar(2);
+    }
     ImGuiViewport *mainViewport = ImGui::GetMainViewport();
     ImVec2 area = mainViewport->WorkPos;
     ImVec2 areaSize = mainViewport->WorkSize;
@@ -671,6 +774,18 @@ int run_editor(EditorApp &app, int argc, char **argv)
     ImGui::SameLine();
     if (StudioTheme::pill_tab("Output Log", app.outputDrawerOpen)) {
       app.outputDrawerOpen = !app.outputDrawerOpen;
+    }
+    if (app.playing) {
+      ImGui::SameLine();
+      const Node *player = app.doc.find(app.playSession.activeNode);
+      if (player) {
+        ImGui::TextDisabled("%.0f FPS  ·  %.1fs  ·  %s [%.1f, %.1f, %.1f]",
+            app.playSession.fps, app.playSession.elapsed, player->name.c_str(),
+            player->pos[0], player->pos[1], player->pos[2]);
+      } else {
+        ImGui::TextDisabled("%.0f FPS  ·  %.1fs  ·  Camera fallback",
+            app.playSession.fps, app.playSession.elapsed);
+      }
     }
     ImGui::SameLine();
     ImGui::PushFont(StudioTheme::mono_font(), 0.0f);
@@ -1222,6 +1337,78 @@ int editor_self_test()
   check(app.doc.height[32 * EditorApp::HM_SIZE + 32] <= h0 + 0.0001f);
   app.animTime = 0.5f;
   check(app.doc.duration > app.animTime);
+
+  SceneDoc playerChoiceScene;
+  playerChoiceScene.reset();
+  const int selectedBox = playerChoiceScene.add_node("Selected Box", "Box");
+  const int namedHero = playerChoiceScene.add_node("Hero", "Box");
+  PlaySession playerChoice;
+  playerChoice.start(playerChoiceScene, selectedBox);
+  check(playerChoice.activeNode == namedHero);
+
+  EditorApp playTest;
+  playTest.doc.reset();
+  const int playerId = playTest.doc.add_node("Player", "Box");
+  Node *player = playTest.doc.find(playerId);
+  player->pos[0] = 1.0f; player->pos[2] = 2.0f;
+  player->rot[1] = 15.0f; player->scale[0] = 1.25f;
+  const float savedPosition[3] = {player->pos[0], player->pos[1], player->pos[2]};
+  const float savedRotation[3] = {player->rot[0], player->rot[1], player->rot[2]};
+  const float savedScale[3] = {player->scale[0], player->scale[1], player->scale[2]};
+  playTest.selected = playerId;
+  playTest.sceneDirty = true;
+  playTest.transform = TransformMode::Translate;
+  playTest.contextInspectorOpen = true;
+  playTest.contextInspectorPinned = true;
+  playTest.start_play();
+  check(playTest.playing && playTest.playSession.active &&
+        playTest.playSession.activeNode == playerId);
+  check(playTest.transform == TransformMode::Select &&
+        !playTest.contextInspectorOpen && !playTest.quickContextOpen);
+  PlayInput drive;
+  drive.forward = true;
+  playTest.advance_play(drive, PlaySession::fixedStep);
+  check(playTest.doc.find(playerId)->pos[2] < savedPosition[2] &&
+        playTest.playSession.elapsed > 0.0f);
+  drive = PlayInput{};
+  drive.jump = true;
+  playTest.advance_play(drive, PlaySession::fixedStep);
+  check(playTest.doc.find(playerId)->pos[1] > 0.0f);
+  drive.jump = false;
+  for (int frame = 0; frame < 120; ++frame)
+    playTest.advance_play(drive, PlaySession::fixedStep);
+  check(playTest.doc.find(playerId)->pos[1] == 0.0f);
+  playTest.stop_play();
+  const Node *restoredPlayer = playTest.doc.find(playerId);
+  check(!playTest.playing && restoredPlayer &&
+        restoredPlayer->pos[0] == savedPosition[0] &&
+        restoredPlayer->pos[1] == savedPosition[1] &&
+        restoredPlayer->pos[2] == savedPosition[2] &&
+        restoredPlayer->rot[0] == savedRotation[0] &&
+        restoredPlayer->rot[1] == savedRotation[1] &&
+        restoredPlayer->rot[2] == savedRotation[2] &&
+        restoredPlayer->scale[0] == savedScale[0] &&
+        restoredPlayer->scale[1] == savedScale[1] &&
+        restoredPlayer->scale[2] == savedScale[2]);
+  check(playTest.sceneDirty && playTest.selected == playerId &&
+        playTest.transform == TransformMode::Translate &&
+        playTest.contextInspectorOpen && playTest.contextInspectorPinned);
+
+  EditorApp emptyPlayTest;
+  emptyPlayTest.doc.reset();
+  emptyPlayTest.cam.target[0] = 3.0f;
+  const std::string emptySceneBeforePlay = emptyPlayTest.doc.to_json();
+  emptyPlayTest.start_play();
+  check(emptyPlayTest.playing && emptyPlayTest.playSession.cameraFallback &&
+        emptyPlayTest.playSession.activeNode == 0);
+  PlayInput cameraMove;
+  cameraMove.forward = true;
+  emptyPlayTest.advance_play(cameraMove, PlaySession::fixedStep);
+  check(emptyPlayTest.doc.viewTarget[2] < 0.0f);
+  emptyPlayTest.stop_play();
+  check(!emptyPlayTest.playing && !emptyPlayTest.sceneDirty &&
+        emptyPlayTest.doc.to_json() == emptySceneBeforePlay &&
+        emptyPlayTest.cam.target[0] == 3.0f);
 
   std::printf("Fleeb Studio self-test: %s (%d checks)\n", failed ? "FAIL" : "PASS", checks);
   return failed ? 1 : 0;
