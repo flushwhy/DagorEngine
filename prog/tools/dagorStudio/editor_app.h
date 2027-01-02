@@ -59,6 +59,7 @@ struct EditorApp {
 
   std::string projectDir = "templates/minimal_workspace";
   std::string fsDir = "templates/minimal_workspace";
+  std::vector<std::string> fsBackHistory;
   char scenePath[260] = "templates/minimal_workspace/scene.json";
   char projectPath[260] = "templates/minimal_workspace";
 

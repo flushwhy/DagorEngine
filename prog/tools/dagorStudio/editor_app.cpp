@@ -2,6 +2,7 @@
 #include "plugin_registry.h"
 #include "ui_theme.h"
 #include "viewport_helpers.h"
+#include "filesystem_navigation.h"
 
 #if defined(FLEEB_PLUGIN_ENET_ENABLED)
 int fleeb_enet_plugin_self_test(int &checks, int &failed);
@@ -1038,6 +1039,31 @@ int editor_self_test()
 #if defined(FLEEB_PLUGIN_RIVE_ENABLED)
   fleeb_rive_plugin_self_test(checks, failed);
 #endif
+
+  {
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / "fleeb-assets-nav-test";
+    const fs::path textures = root / "assets" / "textures";
+    std::string current = (root / "assets").string() + "/";
+    std::vector<std::string> history;
+    check(StudioFilesystem::parent_folder(current, root) == StudioFilesystem::project_root(root));
+    StudioFilesystem::navigate_to(current, history, textures, root);
+    check(StudioFilesystem::normalized(current) == StudioFilesystem::normalized(textures));
+    const fs::path parent = StudioFilesystem::parent_folder(current + "/", root);
+    check(parent == StudioFilesystem::normalized(root / "assets"));
+    StudioFilesystem::navigate_to(current, history, root / "models", root);
+    StudioFilesystem::navigate_to(current, history, root / "assets", root);
+    check(StudioFilesystem::navigate_back(current, history, root));
+    check(StudioFilesystem::normalized(current) == StudioFilesystem::normalized(root / "models"));
+    check(StudioFilesystem::navigate_back(current, history, root));
+    check(StudioFilesystem::normalized(current) == StudioFilesystem::normalized(textures));
+    check(StudioFilesystem::navigate_back(current, history, root));
+    check(StudioFilesystem::normalized(current) == StudioFilesystem::normalized(root / "assets"));
+    check(!StudioFilesystem::navigate_back(current, history, root));
+    check(StudioFilesystem::clamp_to_root(root / ".." / "outside", root) == StudioFilesystem::project_root(root));
+    const auto crumbs = StudioFilesystem::breadcrumbs(textures, root);
+    check(crumbs.size() == 3 && crumbs.back() == StudioFilesystem::normalized(textures));
+  }
 
   check(StudioTheme::tokens_valid());
   check(StudioTheme::tokens().panelBg.x > StudioTheme::tokens().windowBg.x);

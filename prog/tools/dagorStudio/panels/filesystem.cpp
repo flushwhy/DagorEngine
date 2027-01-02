@@ -1,6 +1,7 @@
 #include "editor_app.h"
 #include "viewport_helpers.h"
 #include "ui_theme.h"
+#include "filesystem_navigation.h"
 
 #include <algorithm>
 #include <cctype>
@@ -17,22 +18,49 @@ void draw_filesystem_panel(EditorApp &app)
   ImGui::Begin("Asset Drawer", nullptr, main_panel_window_flags(app.layoutUnlocked) | ImGuiWindowFlags_NoTitleBar);
 
   static char search[128] = "";
-  fs::path current(app.fsDir);
-  const std::string folderName = current.filename().empty()
-      ? current.root_name().string() + current.root_directory().string()
-      : current.filename().string();
+  const fs::path root = StudioFilesystem::project_root(app.projectDir);
+  fs::path current = StudioFilesystem::clamp_to_root(app.fsDir, root);
+  app.fsDir = current.string();
+  if (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(3) &&
+      StudioFilesystem::navigate_back(app.fsDir, app.fsBackHistory, root))
+    search[0] = '\0';
+  current = app.fsDir;
 
-  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(7.0f, 3.0f));
+  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 3.0f));
   ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 7.0f);
+  ImGui::BeginDisabled(app.fsBackHistory.empty());
+  if (ImGui::SmallButton("<") &&
+      StudioFilesystem::navigate_back(app.fsDir, app.fsBackHistory, root))
+    search[0] = '\0';
+  ImGui::EndDisabled();
+  ImGui::SameLine(0.0f, 4.0f);
+  ImGui::BeginDisabled(current == root);
   if (ImGui::SmallButton("↑")) {
-    if (current.has_parent_path()) app.fsDir = current.parent_path().string();
+    const fs::path parent = StudioFilesystem::parent_folder(current, root);
+    StudioFilesystem::navigate_to(app.fsDir, app.fsBackHistory, parent, root);
+    search[0] = '\0';
   }
-  ImGui::SameLine(0.0f, 7.0f);
-  ImGui::AlignTextToFramePadding();
+  ImGui::EndDisabled();
+  ImGui::SameLine(0.0f, 5.0f);
   ImGui::PushStyleColor(ImGuiCol_Text, StudioTheme::tokens().folder);
-  if (ImGui::SmallButton(folderName.c_str())) app.fsDir = app.projectDir;
+  const auto crumbs = StudioFilesystem::breadcrumbs(current, root);
+  for (size_t i = 0; i < crumbs.size(); ++i) {
+    if (i) {
+      ImGui::SameLine(0.0f, 2.0f);
+      ImGui::TextDisabled("/");
+      ImGui::SameLine(0.0f, 2.0f);
+    }
+    const std::string label = i == 0 ? root.filename().string()
+                                     : crumbs[i].filename().string();
+    if (ImGui::SmallButton(label.c_str())) {
+      StudioFilesystem::navigate_to(app.fsDir, app.fsBackHistory, crumbs[i], root);
+      search[0] = '\0';
+    }
+    if (i + 1 < crumbs.size()) ImGui::SameLine(0.0f, 2.0f);
+  }
   ImGui::PopStyleColor();
   ImGui::PopStyleVar(2);
+  current = app.fsDir;
 
   ImGui::SetNextItemWidth(-1.0f);
   ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 8.0f);
@@ -83,7 +111,9 @@ void draw_filesystem_panel(EditorApp &app)
   for (const std::string &dir : dirs) {
     if (!matches_search(dir)) continue;
     draw_row(dir, "▸", StudioTheme::tokens().folder, [&]() {
-      app.fsDir = (fs::path(app.fsDir) / dir).string();
+      StudioFilesystem::navigate_to(app.fsDir, app.fsBackHistory,
+          fs::path(app.fsDir) / dir, root);
+      search[0] = '\0';
       app.asset_log("browse %s", app.fsDir.c_str());
     });
   }
