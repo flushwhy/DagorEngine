@@ -569,6 +569,9 @@ int run_editor(EditorApp &app, int argc, char **argv)
   (void)argv;
   SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT | FLAG_WINDOW_HIGHDPI);
   InitWindow(1600, 900, "Fleeb Studio");
+  // Raylib exits on Escape by default. Studio owns Escape for Play/Stop and
+  // popover dismissal, so only the native window close event should quit.
+  SetExitKey(KEY_NULL);
   SetTargetFPS(60);
 
   ImGui::CreateContext();
