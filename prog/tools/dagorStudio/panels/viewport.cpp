@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <vector>
 #include <raylib.h>
+#include <rlgl.h>
 #include <string>
 
 namespace {
@@ -76,7 +77,7 @@ struct View {
   }
 };
 struct Face { V a, b, c; ImU32 color; };
-struct DrawFace { ImVec2 a, b, c; float depth; ImU32 color; bool ground; };
+struct DrawFace { ImVec2 a, b, c; float da, db, dc, depth; ImU32 color; bool ground; };
 V subtract(V a, V b) { return {a[0]-b[0],a[1]-b[1],a[2]-b[2]}; }
 float dot(V a, V b) { return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]; }
 V cross(V a, V b) { return {a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]}; }
@@ -308,7 +309,8 @@ bool show_helper(const EditorApp &app, const Node &n)
 }
 bool ground_material(const Node &n)
 {
-  return n.type=="Plane" || n.material=="floor" || n.material=="stone_tile" ||
+  return n.type=="Plane" || n.tags.find("ground")!=std::string::npos ||
+    n.material=="floor" || n.material=="stone_tile" ||
     n.material=="courtyard_stone" || n.material=="cobble" || n.material=="water";
 }
 bool casts_shadow(const Node &n)
@@ -320,7 +322,9 @@ void queue_face(std::vector<DrawFace> &out, const View &v, V a, V b, V c, ImU32 
 {
   float da,db,dc;
   ImVec2 pa=v.project(a,&da), pb=v.project(b,&db), pc=v.project(c,&dc);
-  out.push_back({pa,pb,pc,(da+db+dc)/3,col,ground});
+  // Smaller view-depth values are farther away. Each triangle is sorted
+  // back-to-front; tagged ground is kept beneath the contact-shadow pass.
+  out.push_back({pa,pb,pc,da,db,dc,(da+db+dc)/3,col,ground});
 }
 template <class Project>
 int draw_gizmo(ImDrawList *dl, Project project, V origin, TransformMode mode, ImVec2 mouse,
@@ -592,6 +596,8 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
   }
   else backdrop(dl,pos,size,app.doc.environment);
   std::vector<DrawFace> faces;
+  const bool cityWalkScene = std::strstr(app.scenePath, "city_walk_test") != nullptr;
+  const bool drawReferenceGrid = app.showGrid && !app.playing && !cityWalkScene;
   if (landscape) {
     for (int z=0;z<63;++z) for (int x=0;x<63;++x) {
       V a=terrain_point(app,x,z), b=terrain_point(app,x+1,z), c=terrain_point(app,x+1,z+1), d=terrain_point(app,x,z+1);
@@ -614,7 +620,7 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
         {d[0]-app.cam.target[0],d[1]-app.cam.target[1],d[2]-app.cam.target[2]},col);
     }
   } else {
-    if (app.showGrid) {
+    if (drawReferenceGrid) {
     float gridX=std::floor(app.cam.target[0]/2)*2, gridZ=std::floor(app.cam.target[2]/2)*2;
     for (int i=-36;i<=36;++i) for (int j=-36;j<36;++j) {
       auto gridLine=[&](V a,V b) {
@@ -666,9 +672,9 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
       }
     }
   }
-  std::sort(faces.begin(),faces.end(),[](const DrawFace &a,const DrawFace &b){
-    if (a.ground!=b.ground) return a.ground;
-    return a.depth<b.depth;
+  std::stable_sort(faces.begin(),faces.end(),[](const DrawFace &a,const DrawFace &b){
+    if (a.ground != b.ground) return a.ground;
+    return a.depth < b.depth;
   });
   ImDrawListFlags savedFlags = dl->Flags;
   dl->Flags &= ~ImDrawListFlags_AntiAliasedFill;
@@ -678,9 +684,61 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
     if ((landscape && app.terrainWire) || app.shading == ShadingMode::Wireframe)
       dl->AddTriangle(f.a,f.b,f.c,IM_COL32(170,190,205,175),0.9f);
   };
-  size_t firstObject=0;
-  while (firstObject<faces.size() && faces[firstObject].ground) drawFace(faces[firstObject++]);
-  if (app.showGrid && app.cam.topDown && !landscape) {
+  size_t firstObject = 0;
+  if (cityWalkScene && app.shading != ShadingMode::Wireframe) {
+    const int rasterWidth = std::clamp((int)size.x, 1, 1600);
+    const int rasterHeight = std::clamp((int)size.y, 1, 1000);
+    std::vector<Color> pixels((size_t)rasterWidth * rasterHeight, Color{0,0,0,0});
+    std::vector<float> depthBuffer((size_t)rasterWidth * rasterHeight, -1.0e30f);
+    auto depthKey = [&](float depth) {
+      return app.perspectiveView && !app.cam.topDown
+          ? 1.0f / std::max(0.001f, app.cam.dist - depth) : depth;
+    };
+    for (const DrawFace &face : faces) {
+      // Perspective projection has a camera plane at viewDepth == distance.
+      // Discard triangles crossing/behind it rather than clamping their scale;
+      // clamping makes rear buildings explode into long diagonal screen slivers.
+      if (app.perspectiveView && !app.cam.topDown &&
+          (face.da >= app.cam.dist - 0.05f || face.db >= app.cam.dist - 0.05f ||
+           face.dc >= app.cam.dist - 0.05f)) continue;
+      const float ax=face.a.x-pos.x, ay=face.a.y-pos.y;
+      const float bx=face.b.x-pos.x, by=face.b.y-pos.y;
+      const float cx=face.c.x-pos.x, cy=face.c.y-pos.y;
+      const float area=(bx-ax)*(cy-ay)-(by-ay)*(cx-ax);
+      if (std::fabs(area)<0.0001f) continue;
+      const int minX=std::clamp((int)std::floor(std::min({ax,bx,cx})),0,rasterWidth-1);
+      const int maxX=std::clamp((int)std::ceil(std::max({ax,bx,cx})),0,rasterWidth-1);
+      const int minY=std::clamp((int)std::floor(std::min({ay,by,cy})),0,rasterHeight-1);
+      const int maxY=std::clamp((int)std::ceil(std::max({ay,by,cy})),0,rasterHeight-1);
+      const float za=depthKey(face.da), zb=depthKey(face.db), zc=depthKey(face.dc);
+      const Color color={(unsigned char)(face.color&255), (unsigned char)((face.color>>8)&255),
+                         (unsigned char)((face.color>>16)&255), (unsigned char)((face.color>>24)&255)};
+      for (int py=minY;py<=maxY;++py) for (int px=minX;px<=maxX;++px) {
+        const float x=px+0.5f, y=py+0.5f;
+        const float wa=((bx-x)*(cy-y)-(by-y)*(cx-x))/area;
+        const float wb=((cx-x)*(ay-y)-(cy-y)*(ax-x))/area;
+        const float wc=1.0f-wa-wb;
+        if (wa < -0.0001f || wb < -0.0001f || wc < -0.0001f) continue;
+        const float depth=wa*za+wb*zb+wc*zc;
+        const size_t index=(size_t)py*rasterWidth+px;
+        if (depth <= depthBuffer[index]) continue;
+        depthBuffer[index]=depth; pixels[index]=color;
+      }
+    }
+    static unsigned int cityTexture=0;
+    static int textureWidth=0, textureHeight=0;
+    if (cityTexture && (textureWidth!=rasterWidth || textureHeight!=rasterHeight)) {
+      rlUnloadTexture(cityTexture); cityTexture=0;
+    }
+    if (!cityTexture) {
+      cityTexture=rlLoadTexture(pixels.data(),rasterWidth,rasterHeight,PIXELFORMAT_UNCOMPRESSED_R8G8B8A8,1);
+      textureWidth=rasterWidth; textureHeight=rasterHeight;
+    } else rlUpdateTexture(cityTexture,0,0,rasterWidth,rasterHeight,PIXELFORMAT_UNCOMPRESSED_R8G8B8A8,pixels.data());
+    if (cityTexture) dl->AddImage((ImTextureID)(intptr_t)cityTexture,pos,{pos.x+size.x,pos.y+size.y});
+  } else {
+    while (firstObject < faces.size() && faces[firstObject].ground) drawFace(faces[firstObject++]);
+  }
+  if (drawReferenceGrid && app.cam.topDown && !landscape) {
     float gx=std::floor(app.cam.target[0]), gz=std::floor(app.cam.target[2]);
     for (int i=-30;i<=30;++i) {
       ImU32 col=IM_COL32(150,165,172,(i%5==0)?58:27);
@@ -688,7 +746,7 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
       dl->AddLine(project({gx-30,0,gz+i}),project({gx+30,0,gz+i}),col,1);
     }
   }
-  if (!landscape) {
+  if (!landscape && !cityWalkScene) {
     dl->AddLine(project({-8,0,0}), project({8,0,0}), IM_COL32(196,116,112,72), 1.25f);
     dl->AddLine(project({0,0,-8}), project({0,0,8}), IM_COL32(112,158,205,72), 1.25f);
     // A single feathered footprint per eligible object, drawn over the floor.
@@ -731,7 +789,8 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
       }
     }
   }
-  for (size_t i=firstObject;i<faces.size();++i) drawFace(faces[i]);
+  if (!cityWalkScene || app.shading == ShadingMode::Wireframe)
+    for (size_t i=firstObject;i<faces.size();++i) drawFace(faces[i]);
   dl->Flags = savedFlags;
   if (!landscape) {
     for (const Node &base : app.doc.nodes) {

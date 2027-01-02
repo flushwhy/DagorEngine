@@ -133,6 +133,11 @@ void EditorApp::open_scene(const std::string &file)
     cam.topDown = doc.topDown;
     cam.preset = doc.topDown ? CameraPreset::Top : CameraPreset::Perspective;
     cam.dist = doc.viewDistance;
+    if (std::strstr(file.c_str(), "city_walk_test") != nullptr) {
+      cam.yaw = 0.0f;
+      cam.pitch = 0.10f;
+      cam.topDown = false;
+    }
     shading = (ShadingMode)doc.shadingMode;
     matcapPreset = (MatCapPreset)doc.matcapPreset;
     for (int i = 0; i < 3; ++i) cam.target[i] = doc.viewTarget[i];
@@ -1428,9 +1433,38 @@ int editor_self_test()
     for (int axis=0;axis<3;++axis) if (!std::isfinite(node.pos[axis]) || !std::isfinite(node.scale[axis])) validBounds = false;
   }
   check(buildingCount == 8 && lampCount == 4 && street && validBounds);
+  auto namedNode = [](const SceneDoc &scene, const std::string &name) -> const Node * {
+    for (const Node &node : scene.nodes) if (node.name == name) return &node;
+    return nullptr;
+  };
+  for (int i=1;i<=8;++i) {
+    const std::string prefix = "Building " + std::to_string(i);
+    const Node *building = namedNode(city, prefix);
+    const Node *cornice = namedNode(city, prefix + " cornice");
+    const Node *window = namedNode(city, prefix + " window band");
+    check(building && cornice && std::fabs((cornice->pos[1]-0.7f*cornice->scale[1]) -
+          (building->pos[1]+0.7f*building->scale[1])) < 0.001f);
+    check(building && window && window->pos[2]-0.7f*window->scale[2] >
+          building->pos[2]+0.7f*building->scale[2]+0.039f);
+  }
+  const Node *asphalt = namedNode(city, "Asphalt intersection");
+  const Node *westWalk = namedNode(city, "West sidewalk");
+  check(asphalt && std::fabs(asphalt->pos[1]+0.7f*asphalt->scale[1]-0.02f)<0.001f);
+  check(westWalk && std::fabs(westWalk->pos[1]-0.7f*westWalk->scale[1]-0.02f)<0.001f &&
+        std::fabs(westWalk->pos[1]+0.7f*westWalk->scale[1]-0.18f)<0.001f);
   SceneDoc loadedCity;
   check(loadedCity.load_json("templates/city_walk_test/scene.json", &err) &&
         loadedCity.nodes.size() >= 35 && loadedCity.find(loadedCity.nodes.back().id) != nullptr);
+  for (int i=1;i<=8;++i) {
+    const std::string prefix = "Building " + std::to_string(i);
+    const Node *building = namedNode(loadedCity, prefix);
+    const Node *cornice = namedNode(loadedCity, prefix + " cornice");
+    const Node *window = namedNode(loadedCity, prefix + " window band");
+    check(building && cornice && std::fabs((cornice->pos[1]-0.7f*cornice->scale[1]) -
+          (building->pos[1]+0.7f*building->scale[1])) < 0.001f);
+    check(building && window && window->pos[2]-0.7f*window->scale[2] >
+          building->pos[2]+0.7f*building->scale[2]+0.039f);
+  }
   for (const auto &direction : {std::array<float,3>{0,1,0}, {1,0,0}, {0,-1,0}}) {
     auto color = CityWalk::procedural_sky(direction[0], direction[1], direction[2]);
     check(std::all_of(color.begin(), color.end(), [](float value) { return std::isfinite(value) && value >= 0 && value <= 1; }));

@@ -110,25 +110,28 @@ inline SceneDoc make_scene()
   s.environment.ambientIntensity=0.95f; s.environment.skyTop={0.055f,0.095f,0.19f};
   s.environment.skyHorizon={0.30f,0.39f,0.49f}; s.environment.fogEnabled=true;
   s.environment.fogColor={0.24f,0.29f,0.38f}; s.environment.fogStart=38; s.environment.fogEnd=105;
-  s.shadingMode=0; s.matcapPreset=1; s.viewTarget={0,1.6f,0}; s.viewDistance=32;
+  s.shadingMode=0; s.matcapPreset=1; s.viewTarget={0,1.6f,-10.0f}; s.viewDistance=17;
   auto box=[&](const char *name,float x,float y,float z,float sx,float sy,float sz,Rgb color,const char *tag) {
     int id=s.add_node(name,"Box"); Node *n=s.find(id); n->pos[0]=x;n->pos[1]=y;n->pos[2]=z;
     n->scale[0]=sx;n->scale[1]=sy;n->scale[2]=sz;n->color={color[0],color[1],color[2],1};n->useColor=true;n->tags=tag;return id;
   };
-  box("Asphalt intersection",0,-0.12f,0,12,0.12f,12,{0.12f,0.14f,0.17f},"ground");
-  box("North street",0,-0.12f,-23,5,0.12f,15,{0.12f,0.14f,0.17f},"ground");
-  box("East street",23,-0.12f,0,15,0.12f,5,{0.12f,0.14f,0.17f},"ground");
-  box("West sidewalk",-7.3f,0.12f,0,2.3f,0.12f,13,{0.30f,0.31f,0.33f},"ground");
-  box("East sidewalk",7.3f,0.12f,0,2.3f,0.12f,13,{0.30f,0.31f,0.33f},"ground");
-  box("North sidewalk",0,0.12f,-12.3f,7.3f,0.12f,2.3f,{0.30f,0.31f,0.33f},"ground");
-  box("South sidewalk",0,0.12f,12.3f,7.3f,0.12f,2.3f,{0.30f,0.31f,0.33f},"ground");
+  // Road top is Y=0.02; sidewalk bottoms meet it at their edges and rise to Y=0.18.
+  box("Asphalt intersection",0,-0.064f,0,5/0.7f,0.12f,5/0.7f,{0.12f,0.14f,0.17f},"ground");
+  box("North street",0,-0.064f,-20,5/0.7f,0.12f,15/0.7f,{0.12f,0.14f,0.17f},"ground");
+  box("East street",20,-0.064f,0,15/0.7f,0.12f,5/0.7f,{0.12f,0.14f,0.17f},"ground");
+  box("West sidewalk",-7.3f,0.10f,0,2.3f/0.7f,0.08f/0.7f,13/0.7f,{0.30f,0.31f,0.33f},"ground");
+  box("East sidewalk",7.3f,0.10f,0,2.3f/0.7f,0.08f/0.7f,13/0.7f,{0.30f,0.31f,0.33f},"ground");
+  box("North sidewalk",0,0.10f,-7.3f,5/0.7f,0.08f/0.7f,2.3f/0.7f,{0.30f,0.31f,0.33f},"ground");
+  box("South sidewalk",0,0.10f,7.3f,5/0.7f,0.08f/0.7f,2.3f/0.7f,{0.30f,0.31f,0.33f},"ground");
   const float buildings[8][6]={{-13,5,-12,5,5,7},{13,7,-13,5,7,6},{-14,4,2,5,4,8},{14,6,3,5,6,7},{-11,8,16,6,8,6},{10,5,16,6,5,6},{-25,5,-7,5,5,8},{25,6,-7,5,6,8}};
   const Rgb walls[8]={{0.34f,0.37f,0.42f},{0.39f,0.35f,0.32f},{0.28f,0.34f,0.40f},{0.40f,0.40f,0.37f},{0.34f,0.32f,0.36f},{0.31f,0.38f,0.39f},{0.36f,0.34f,0.31f},{0.29f,0.34f,0.40f}};
   for(int i=0;i<8;++i) {
     const auto &b=buildings[i]; const std::string name="Building "+std::to_string(i+1);
-    box(name.c_str(),b[0],b[1],b[2],b[3],b[4],b[5],walls[i],"solid building");
-    box((name+" cornice").c_str(),b[0],b[1]+b[4]*0.88f,b[2],b[3]*1.04f,0.18f,b[5]*1.04f,{0.52f,0.52f,0.50f},"architecture");
-    box((name+" window band").c_str(),b[0],b[1]+0.5f,b[2]+b[5]*0.72f,b[3]*0.82f,0.18f,0.08f,{0.13f,0.20f,0.27f},"architecture");
+    const float buildingY=0.18f+0.7f*b[4];
+    box(name.c_str(),b[0],buildingY,b[2],b[3],b[4],b[5],walls[i],"solid building");
+    const float roofY=buildingY+0.7f*b[4];
+    box((name+" cornice").c_str(),b[0],roofY+0.7f*0.18f,b[2],b[3]*1.04f,0.18f,b[5]*1.04f,{0.52f,0.52f,0.50f},"architecture");
+    box((name+" window band").c_str(),b[0],buildingY+0.5f,b[2]+0.7f*b[5]+0.068f,b[3]*0.82f,0.18f,0.04f,{0.13f,0.20f,0.27f},"architecture");
   }
   const float lamps[4][2]={{-8,-8},{8,-8},{-8,8},{8,8}};
   for(int i=0;i<4;++i) {
