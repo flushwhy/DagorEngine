@@ -23,7 +23,6 @@ void draw_console_panel(EditorApp &app)
       ImGui::EndTabItem();
     };
     dump("Console", app.logs);
-    dump("Output", app.outputLogs);
     dump("Asset Log", app.assetLogs);
     ImGui::EndTabBar();
   }

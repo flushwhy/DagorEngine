@@ -1121,8 +1121,11 @@ void draw_viewport_toolbar(EditorApp &app)
   ImGui::SetNextItemWidth(92.0f);
   if (ImGui::BeginCombo("##shading_mode", shadingNames[shadingIndex])) {
     for (int index = 0; index < IM_ARRAYSIZE(shadingNames); ++index) {
-      if (ImGui::Selectable(shadingNames[index], shadingIndex == index))
+      if (ImGui::Selectable(shadingNames[index], shadingIndex == index)) {
         app.shading = (ShadingMode)index;
+        app.doc.shadingMode = index;
+        app.sceneDirty = true;
+      }
     }
     ImGui::EndCombo();
   }
@@ -1133,8 +1136,11 @@ void draw_viewport_toolbar(EditorApp &app)
     ImGui::SetNextItemWidth(138.0f);
     if (ImGui::BeginCombo("##matcap_preset", presetNames[preset])) {
       for (int index = 0; index < IM_ARRAYSIZE(presetNames); ++index)
-        if (ImGui::Selectable(presetNames[index], preset == index))
+        if (ImGui::Selectable(presetNames[index], preset == index)) {
           app.matcapPreset = (MatCapPreset)index;
+          app.doc.matcapPreset = index;
+          app.sceneDirty = true;
+        }
       ImGui::EndCombo();
     }
   }
