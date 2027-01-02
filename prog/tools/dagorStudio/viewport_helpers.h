@@ -27,12 +27,18 @@ inline ImGuiWindowFlags main_panel_window_flags(bool unlocked)
          ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoBringToFrontOnFocus |
          ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings;
 }
-inline constexpr float splitter_grab_width() { return 6.0f; }
+inline constexpr float splitter_grab_width() { return 10.0f; }
 inline constexpr float splitter_hairline_width() { return 1.0f; }
 inline constexpr float minimum_flex_pane() { return 180.0f; }
 inline float clamp_flex_ratio(float ratio, float minimum, float maximum)
 {
   return std::clamp(ratio, minimum, maximum);
+}
+inline float splitter_ratio_from_pointer(float pointer, float origin,
+                                         float extent, float minimum, float maximum)
+{
+  if (extent <= 0.0f) return minimum;
+  return std::clamp((pointer - origin) / extent, minimum, maximum);
 }
 inline float flex_split_extent(float available, float ratio,
                                float minimumPane = minimum_flex_pane())

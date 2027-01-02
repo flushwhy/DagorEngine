@@ -419,7 +419,8 @@ static void render_draw_data(ImDrawData *dd)
 static bool draw_hairline_splitter(const char *id, ImVec2 position,
                                    ImVec2 grabSize, bool vertical,
                                    float &ratio, float minimumRatio,
-                                   float maximumRatio)
+                                   float maximumRatio, float pointerOrigin,
+                                   float pointerExtent)
 {
   ImGui::SetNextWindowPos(position);
   ImGui::SetNextWindowSize(grabSize);
@@ -435,25 +436,23 @@ static bool draw_hairline_splitter(const char *id, ImVec2 position,
   if (hovered || active)
     ImGui::SetMouseCursor(vertical ? ImGuiMouseCursor_ResizeNS : ImGuiMouseCursor_ResizeEW);
   if (active) {
-    const float delta = vertical ? ImGui::GetIO().MouseDelta.y : ImGui::GetIO().MouseDelta.x;
-    ratio = std::clamp(ratio + delta, minimumRatio, maximumRatio);
-  }
-  ImDrawList *draw = ImGui::GetWindowDrawList();
-  const ImVec2 start = ImGui::GetWindowPos();
-  const ImVec2 end = {start.x + grabSize.x, start.y + grabSize.y};
-  const ImU32 color = ImGui::GetColorU32(active || hovered
-      ? ImVec4(0.29f, 0.56f, 0.85f, 1.0f)
-      : ImVec4(0.1725f, 0.1725f, 0.1725f, 1.0f));
-  if (vertical) {
-    const float x = start.x + grabSize.x * 0.5f;
-    draw->AddLine({x, start.y}, {x, end.y}, color, 1.0f);
-  } else {
-    const float y = start.y + grabSize.y * 0.5f;
-    draw->AddLine({start.x, y}, {end.x, y}, color, 1.0f);
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    const float pointer = vertical ? mouse.y : mouse.x;
+    ratio = splitter_ratio_from_pointer(pointer, pointerOrigin, pointerExtent,
+                                         minimumRatio, maximumRatio);
   }
   ImGui::End();
   ImGui::PopStyleVar();
-  return active;
+  return hovered || active;
+}
+
+static void draw_splitter_hairline(ImVec2 start, ImVec2 end, bool highlighted)
+{
+  const ImU32 color = ImGui::GetColorU32(highlighted
+      ? ImVec4(0.29f, 0.56f, 0.85f, 1.0f)
+      : ImVec4(0.1725f, 0.1725f, 0.1725f, 1.0f));
+  ImGui::GetForegroundDrawList()->AddLine(start, end, color,
+                                          splitter_hairline_width());
 }
 
 static void handle_shortcuts(EditorApp &app)
@@ -557,7 +556,7 @@ int run_editor(EditorApp &app, int argc, char **argv)
     ImGuiViewport *mainViewport = ImGui::GetMainViewport();
     ImVec2 area = mainViewport->WorkPos;
     ImVec2 areaSize = mainViewport->WorkSize;
-    const float statusHeight = 28.0f;
+    const float statusHeight = 34.0f;
     const float grabSize = splitter_grab_width();
     const float contentHeight = std::max(1.0f, areaSize.y - statusHeight);
     const float contentWidth = areaSize.x;
@@ -591,24 +590,48 @@ int run_editor(EditorApp &app, int argc, char **argv)
     }
 
     if (!app.layoutUnlocked) {
-      const float minCenter = 260.0f;
-      const float minRight = 220.0f;
-      const float minHorizontalRatio = splitWidthAvailable <= minCenter + minRight
-          ? 0.5f : minCenter / splitWidthAvailable;
-      const float maxHorizontalRatio = splitWidthAvailable <= minCenter + minRight
-          ? 0.5f : 1.0f - minRight / splitWidthAvailable;
-      draw_hairline_splitter("##viewport_right_splitter",
-          {area.x + centerWidth, area.y},
-          {grabSize, paneHeight}, false, app.horizontalSplitRatio,
-          minHorizontalRatio, maxHorizontalRatio);
+      const float workAreaLeft = area.x;
+      const float workAreaWidth = splitWidthAvailable;
+      const float rightColTop = area.y;
+      const float rightColHeight = rightAvailable;
+      const float dividerX = area.x + centerWidth;
+      const float dividerY = area.y + outlinerHeight;
+      const float toolbarClearance = 92.0f;
+      bool verticalSplitterHot = draw_hairline_splitter(
+          "##viewport_right_splitter_top",
+          {dividerX - grabSize * 0.5f, area.y},
+          {grabSize, outlinerHeight}, false, app.horizontalSplitRatio,
+          0.35f, 0.85f, workAreaLeft, workAreaWidth);
       if (app.assetDrawerOpen) {
-        const float minTopRatio = rightAvailable <= 300.0f
-            ? 0.5f : 150.0f / rightAvailable;
-        draw_hairline_splitter("##outliner_assets_splitter",
-            {area.x + centerWidth + grabSize, area.y + outlinerHeight},
-            {rightWidth, grabSize}, true, app.rightColumnSplitRatio,
-            minTopRatio, 1.0f - minTopRatio);
+        const float assetBodyTop = dividerY + grabSize + 108.0f;
+        const float assetBodyHeight = std::max(1.0f,
+            area.y + paneHeight - assetBodyTop);
+        verticalSplitterHot |= draw_hairline_splitter(
+            "##viewport_right_splitter_bottom",
+            {dividerX - grabSize * 0.5f, assetBodyTop},
+            {grabSize, assetBodyHeight}, false, app.horizontalSplitRatio,
+            0.35f, 0.85f, workAreaLeft, workAreaWidth);
+        const bool horizontalSplitterHot = draw_hairline_splitter(
+            "##outliner_assets_splitter",
+            {area.x + centerWidth + grabSize + toolbarClearance,
+             dividerY - grabSize * 0.5f},
+            {std::max(1.0f, rightWidth - toolbarClearance), grabSize}, true,
+            app.rightColumnSplitRatio, 0.2f, 0.8f,
+            rightColTop, rightColHeight);
+        draw_splitter_hairline(
+            {area.x + centerWidth + grabSize, dividerY},
+            {area.x + centerWidth + grabSize + rightWidth, dividerY},
+            horizontalSplitterHot);
+      } else {
+        verticalSplitterHot |= draw_hairline_splitter(
+            "##viewport_right_splitter_bottom",
+            {dividerX - grabSize * 0.5f, area.y + outlinerHeight},
+            {grabSize, std::max(1.0f, paneHeight - outlinerHeight)}, false,
+            app.horizontalSplitRatio, 0.35f, 0.85f, workAreaLeft,
+            workAreaWidth);
       }
+      draw_splitter_hairline({dividerX, area.y},
+          {dividerX, area.y + paneHeight}, verticalSplitterHot);
     }
 
     const float rightX = area.x + centerWidth + grabSize;
@@ -642,6 +665,7 @@ int run_editor(EditorApp &app, int argc, char **argv)
 
     ImGui::SetNextWindowPos({area.x, area.y + areaSize.y - statusHeight});
     ImGui::SetNextWindowSize({areaSize.x, statusHeight});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 5.0f));
     ImGui::Begin("Status Bar", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
         ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoBringToFrontOnFocus |
         ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings);
@@ -686,6 +710,7 @@ int run_editor(EditorApp &app, int argc, char **argv)
     ImGui::PopStyleColor(3);
     ImGui::PopStyleVar(2);
     ImGui::End();
+    ImGui::PopStyleVar();
 
     if ((app.contextInspectorOpen || app.quickContextOpen) &&
         app.contextOpenedFrame != ImGui::GetFrameCount() &&
@@ -988,10 +1013,25 @@ int editor_self_test()
   check((main_panel_window_flags(true) & ImGuiWindowFlags_NoMove) == 0);
   check((lockedFlags & ImGuiWindowFlags_NoDocking) &&
         (lockedFlags & ImGuiWindowFlags_NoSavedSettings));
-  check(splitter_grab_width() == 6.0f);
+  check(splitter_grab_width() == 10.0f);
   check(splitter_hairline_width() == 1.0f);
   check(clamp_flex_ratio(-0.5f, 0.2f, 0.8f) == 0.2f);
   check(clamp_flex_ratio(1.5f, 0.2f, 0.8f) == 0.8f);
+  const float dragOrigin = 100.0f;
+  const float dragExtent = 1000.0f;
+  const float dragRatios[] = {
+      splitter_ratio_from_pointer(300.0f, dragOrigin, dragExtent, 0.2f, 0.8f),
+      splitter_ratio_from_pointer(400.0f, dragOrigin, dragExtent, 0.2f, 0.8f),
+      splitter_ratio_from_pointer(500.0f, dragOrigin, dragExtent, 0.2f, 0.8f),
+      splitter_ratio_from_pointer(650.0f, dragOrigin, dragExtent, 0.2f, 0.8f)};
+  check(std::fabs(dragRatios[0] - 0.2f) < 0.001f);
+  check(std::fabs(dragRatios[1] - 0.3f) < 0.001f);
+  check(std::fabs(dragRatios[2] - 0.4f) < 0.001f);
+  check(std::fabs(dragRatios[3] - 0.55f) < 0.001f);
+  check(dragRatios[0] < dragRatios[1] && dragRatios[1] < dragRatios[2] &&
+        dragRatios[2] < dragRatios[3]);
+  check(splitter_ratio_from_pointer(50.0f, dragOrigin, dragExtent, 0.2f, 0.8f) == 0.2f);
+  check(splitter_ratio_from_pointer(1200.0f, dragOrigin, dragExtent, 0.2f, 0.8f) == 0.8f);
   const float wideAvailable = 1920.0f - splitter_grab_width();
   const float narrowAvailable = 1280.0f - splitter_grab_width();
   const float widePane = flex_split_extent(wideAvailable, 0.76f, 260.0f);
