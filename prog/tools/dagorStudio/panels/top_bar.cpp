@@ -17,6 +17,14 @@ void draw_top_bar(EditorApp &app)
   if (ImGui::BeginMenu("File")) {
     if (ImGui::MenuItem("New", "Ctrl+N")) app.new_scene();
     if (ImGui::MenuItem("Open", "Ctrl+O")) app.open_scene(app.scenePath);
+    if (ImGui::BeginMenu("Open Demo")) {
+      if (ImGui::MenuItem("City Walk Test")) {
+        const std::string demo = "templates/city_walk_test/scene.json";
+        app.open_scene(demo);
+        if (app.doc.path == demo) { app.selected = 1; app.log("opened City Walk Test — press F5 to walk"); }
+      }
+      ImGui::EndMenu();
+    }
     if (ImGui::MenuItem("Save", "Ctrl+S")) app.save_scene(app.scenePath);
     ImGui::Separator();
     if (ImGui::MenuItem("Import selected .blk")) {

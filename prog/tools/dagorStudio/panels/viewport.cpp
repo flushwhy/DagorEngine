@@ -1,4 +1,6 @@
 #include "editor_app.h"
+#include "city_walk_test.h"
+#include <filesystem>
 #include "material_palette.h"
 #include "ui_theme.h"
 #include "viewport_helpers.h"
@@ -7,11 +9,56 @@
 #include <cmath>
 #include <cstdio>
 #include <vector>
+#include <raylib.h>
+#include <string>
 
 namespace {
 using V = std::array<float, 3>;
 bool viewportGizmoDragActive = false;
 constexpr float pi = 3.14159265358979323846f;
+struct SkyCache {
+  bool checked = false;
+  int width = 0, height = 0;
+  std::vector<CityWalk::Rgb> pixels;
+};
+CityWalk::Rgb sample_sky(float x, float y, float z)
+{
+  static SkyCache cache;
+  if (!cache.checked) {
+    cache.checked = true;
+    const std::filesystem::path folder = "templates/minimal_workspace/assets/hdri";
+    std::error_code error;
+    if (std::filesystem::exists(folder, error)) {
+      for (const auto &entry : std::filesystem::directory_iterator(folder, error)) {
+        if (error || !entry.is_regular_file()) continue;
+        const std::string extension = entry.path().extension().string();
+        if (extension == ".hdr" || extension == ".HDR") {
+          std::string message;
+          if (!CityWalk::load_radiance_hdr(entry.path().string(), cache.pixels,
+                                           cache.width, cache.height, &message))
+            std::fprintf(stderr, "Studio HDRI: %s (%s); using procedural twilight sky\n",
+                         entry.path().string().c_str(), message.c_str());
+          else break;
+        } else if (extension == ".png" || extension == ".jpg" || extension == ".jpeg" || extension == ".bmp") {
+          Image image = LoadImage(entry.path().string().c_str());
+          if (image.data && image.width > 0 && image.height > 0) {
+            cache.width = image.width; cache.height = image.height;
+            cache.pixels.resize((size_t)cache.width * cache.height);
+            for (int py=0;py<cache.height;++py) for (int px=0;px<cache.width;++px) {
+              Color c = GetImageColor(image, px, py);
+              cache.pixels[(size_t)py*cache.width+px] = {c.r/255.0f,c.g/255.0f,c.b/255.0f};
+            }
+            UnloadImage(image);
+            break;
+          }
+          if (image.data) UnloadImage(image);
+          std::fprintf(stderr, "Studio HDRI: cannot decode panoramic image %s; using procedural twilight sky\n", entry.path().string().c_str());
+        }
+      }
+    }
+  }
+  return CityWalk::sample_equirectangular(cache.pixels, cache.width, cache.height, x, y, z);
+}
 struct View {
   ImVec2 center;
   float scale, cy, sy, cp, sp;
@@ -149,13 +196,24 @@ void backdrop(ImDrawList *drawList, ImVec2 position, ImVec2 size, const Environm
               env.groundColor[1] * 0.28f + 0.05f,
               env.groundColor[2] * 0.28f + 0.055f};
 
-  float middleY = position.y + size.y * 0.54f;
-  drawList->AddRectFilledMultiColor(
-      position, {position.x + size.x, middleY},
-      color(top), color(top), color(middle), color(middle));
-  drawList->AddRectFilledMultiColor(
-      {position.x, middleY}, {position.x + size.x, position.y + size.y},
-      color(middle), color(middle), color(bottom), color(bottom));
+  // Equirectangular procedural environment: sample a panoramic direction per
+  // strip so the horizon glow and soft dusk lobe move naturally with the view.
+  for (int strip = 0; strip < 32; ++strip) {
+    const float t = (strip + 0.5f) / 32.0f;
+    const float elevation = (0.5f - t) * 1.35f;
+    const float y = std::sin(elevation);
+    const float y0 = position.y + size.y * strip / 32.0f;
+    const float y1 = position.y + size.y * (strip + 1) / 32.0f;
+    for (int column = 0; column < 48; ++column) {
+      const float azimuth = ((column + 0.5f) / 48.0f - 0.5f) * 2.0f * pi;
+      const auto sample = sample_sky(std::cos(elevation) * std::cos(azimuth), y,
+                                     std::cos(elevation) * std::sin(azimuth));
+      const float x0 = position.x + size.x * column / 48.0f;
+      const float x1 = position.x + size.x * (column + 1) / 48.0f;
+      drawList->AddRectFilled({x0, y0}, {x1, y1}, color(sample));
+    }
+  }
+  (void)top; (void)middle; (void)bottom;
 }
 
 ImU32 shade_primitive_face(ImU32 base, V normal)
@@ -437,13 +495,17 @@ void draw_viewport_canvas(EditorApp &app, bool landscape)
   input.shiftDown = io.KeyShift;
   input.hasWheel = io.MouseWheel != 0.0f;
   CameraInputActions actions = camera_input_actions(input);
+  if (app.playing && hovered && ImGui::IsMouseDown(ImGuiMouseButton_Right)) {
+    app.cam.yaw -= io.MouseDelta.x * 0.0045f;
+    app.cam.pitch = std::clamp(app.cam.pitch - io.MouseDelta.y * 0.0045f, -1.25f, 1.25f);
+  }
   if (gizmo_drag_blocks_camera(viewportGizmoDragActive)) {
     actions.orbit = actions.pan = actions.zoomDrag = actions.wheelZoom = false;
     actions.keyboardInput = actions.fly = false;
   }
 
   ImVec2 mouse = ImGui::GetMousePos();
-  if (!app.cam.topDown && actions.orbit &&
+  if (!app.playing && !app.cam.topDown && actions.orbit &&
       (ImGui::IsMouseDragging(ImGuiMouseButton_Right) ||
        (input.leftDown && input.altDown && ImGui::IsMouseDragging(ImGuiMouseButton_Left)))) {
     ImVec2 drag = io.MouseDelta;

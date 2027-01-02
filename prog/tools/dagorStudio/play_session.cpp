@@ -75,8 +75,24 @@ void PlaySession::step(SceneDoc &scene, const PlayInput &input,
       scene.viewTarget[0] += worldX * speed * fixedStep;
       scene.viewTarget[2] += worldZ * speed * fixedStep;
     } else if (Node *player = scene.find(activeNode)) {
-      player->pos[0] += worldX * speed * fixedStep;
-      player->pos[2] += worldZ * speed * fixedStep;
+      const float radius = 0.38f;
+      const float nextX = player->pos[0] + worldX * speed * fixedStep;
+      const float nextZ = player->pos[2] + worldZ * speed * fixedStep;
+      auto blocked = [&](float x, float z) {
+        for (const Node &obstacle : scene.nodes) {
+          if (obstacle.id == player->id || obstacle.type != "Box" ||
+              obstacle.tags.find("solid") == std::string::npos) continue;
+          const float halfX = std::fabs(obstacle.scale[0]) * 0.7f;
+          const float halfZ = std::fabs(obstacle.scale[2]) * 0.7f;
+          if (x + radius > obstacle.pos[0] - halfX && x - radius < obstacle.pos[0] + halfX &&
+              z + radius > obstacle.pos[2] - halfZ && z - radius < obstacle.pos[2] + halfZ) return true;
+        }
+        return false;
+      };
+      // Resolve each axis separately: blocked motion stops on that axis while
+      // the free axis continues, producing a stable wall slide at corners.
+      if (!blocked(nextX, player->pos[2])) player->pos[0] = nextX;
+      if (!blocked(player->pos[0], nextZ)) player->pos[2] = nextZ;
       if (input.jump && !jumpWasDown && player->pos[1] <= 0.001f)
         verticalVelocity = 7.0f;
       verticalVelocity -= 18.0f * fixedStep;

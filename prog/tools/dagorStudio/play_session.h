@@ -20,6 +20,7 @@ struct PlaySession {
   float elapsed = 0.0f;
   float verticalVelocity = 0.0f;
   float fps = 60.0f;
+  float frameTimeMs = 16.67f;
   bool jumpWasDown = false;
 
   void start(SceneDoc &scene, int selected);

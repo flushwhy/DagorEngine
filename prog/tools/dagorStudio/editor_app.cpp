@@ -3,6 +3,7 @@
 #include "ui_theme.h"
 #include "viewport_helpers.h"
 #include "filesystem_navigation.h"
+#include "city_walk_test.h"
 
 #if defined(FLEEB_PLUGIN_ENET_ENABLED)
 int fleeb_enet_plugin_self_test(int &checks, int &failed);
@@ -271,6 +272,8 @@ void EditorApp::start_play()
   doc.viewTarget = {cam.target[0], cam.target[1], cam.target[2]};
   playSession.start(doc, selected);
   playing = true;
+  cam.dist = 7.0f;
+  cam.pitch = 0.10f;
   transform = TransformMode::Select;
   workspace = Workspace::Scene;
   contextInspectorOpen = contextInspectorPinned = quickContextOpen = false;
@@ -311,9 +314,11 @@ void EditorApp::advance_play(const PlayInput &input, float frameSeconds)
   const float dt = std::clamp(frameSeconds, 0.0f, 0.1f);
   playSession.step(doc, input, cam.yaw, dt);
   if (playSession.cameraFallback) {
-    for (int axis = 0; axis < 3; ++axis)
-      cam.target[axis] = doc.viewTarget[axis];
+    for (int axis = 0; axis < 3; ++axis) cam.target[axis] = doc.viewTarget[axis];
+  } else if (const Node *player = doc.find(playSession.activeNode)) {
+    cam.target[0] = player->pos[0]; cam.target[1] = player->pos[1] + 1.25f; cam.target[2] = player->pos[2];
   }
+  playSession.frameTimeMs = dt * 1000.0f;
   if (dt > 0.0001f) {
     const float instantFps = 1.0f / dt;
     playSession.fps += (instantFps - playSession.fps) * 0.12f;
@@ -782,8 +787,9 @@ int run_editor(EditorApp &app, int argc, char **argv)
       ImGui::SameLine();
       const Node *player = app.doc.find(app.playSession.activeNode);
       if (player) {
-        ImGui::TextDisabled("%.0f FPS  ·  %.1fs  ·  %s [%.1f, %.1f, %.1f]",
-            app.playSession.fps, app.playSession.elapsed, player->name.c_str(),
+        ImGui::TextDisabled("%.0f FPS  ·  %.2f ms  ·  Heading %.0f°  ·  XYZ %.1f / %.1f / %.1f",
+            app.playSession.fps, app.playSession.frameTimeMs,
+            std::fmod(app.cam.yaw * 180.0f / 3.14159265f + 360.0f, 360.0f),
             player->pos[0], player->pos[1], player->pos[2]);
       } else {
         ImGui::TextDisabled("%.0f FPS  ·  %.1fs  ·  Camera fallback",
@@ -1412,6 +1418,50 @@ int editor_self_test()
   check(!emptyPlayTest.playing && !emptyPlayTest.sceneDirty &&
         emptyPlayTest.doc.to_json() == emptySceneBeforePlay &&
         emptyPlayTest.cam.target[0] == 3.0f);
+
+  SceneDoc city = CityWalk::make_scene();
+  int buildingCount = 0, lampCount = 0; bool street = false, validBounds = true;
+  for (const Node &node : city.nodes) {
+    if (node.name.find("Building ") == 0 && node.name.find("cornice") == std::string::npos && node.name.find("window") == std::string::npos) ++buildingCount;
+    if (node.type == "Light" && node.name.find("Warm streetlamp") == 0) ++lampCount;
+    if (node.name.find("Asphalt intersection") == 0) street = true;
+    for (int axis=0;axis<3;++axis) if (!std::isfinite(node.pos[axis]) || !std::isfinite(node.scale[axis])) validBounds = false;
+  }
+  check(buildingCount == 8 && lampCount == 4 && street && validBounds);
+  SceneDoc loadedCity;
+  check(loadedCity.load_json("templates/city_walk_test/scene.json", &err) &&
+        loadedCity.nodes.size() >= 35 && loadedCity.find(loadedCity.nodes.back().id) != nullptr);
+  for (const auto &direction : {std::array<float,3>{0,1,0}, {1,0,0}, {0,-1,0}}) {
+    auto color = CityWalk::procedural_sky(direction[0], direction[1], direction[2]);
+    check(std::all_of(color.begin(), color.end(), [](float value) { return std::isfinite(value) && value >= 0 && value <= 1; }));
+  }
+  const fs::path badHdr = fs::temp_directory_path() / "dagor_studio_bad_environment.hdr";
+  { std::ofstream out(badHdr, std::ios::binary); out << "not an hdr"; }
+  std::vector<CityWalk::Rgb> hdrPixels; int hdrWidth=0, hdrHeight=0; std::string hdrError;
+  check(!CityWalk::load_radiance_hdr(badHdr.string(), hdrPixels, hdrWidth, hdrHeight, &hdrError) &&
+        !hdrError.empty() && hdrPixels.empty());
+  fs::remove(badHdr);
+  SceneDoc collisionScene = CityWalk::make_scene();
+  int collisionPlayer = 0;
+  for (const Node &node : collisionScene.nodes) if (node.name == "Player") collisionPlayer=node.id;
+  PlaySession collisionPlay; collisionPlay.start(collisionScene, collisionPlayer);
+  Node *walker = collisionScene.find(collisionPlayer);
+  walker->pos[0] = -13.0f; walker->pos[1] = 0.9f; walker->pos[2] = -6.5f;
+  PlayInput intoWall; intoWall.forward = true; intoWall.right = true;
+  bool collisionStayedOutside = true;
+  for (int frame=0;frame<90;++frame) {
+    collisionPlay.step(collisionScene, intoWall, 0.0f, PlaySession::fixedStep);
+    const Node *probe = collisionScene.find(collisionPlayer);
+    const Node *building = nullptr;
+    for (const Node &node : collisionScene.nodes) if (node.name == "Building 1") building=&node;
+    if (probe && building) {
+      const bool overlapX = probe->pos[0] + 0.38f > building->pos[0] - building->scale[0]*0.7f && probe->pos[0] - 0.38f < building->pos[0] + building->scale[0]*0.7f;
+      const bool overlapZ = probe->pos[2] + 0.38f > building->pos[2] - building->scale[2]*0.7f && probe->pos[2] - 0.38f < building->pos[2] + building->scale[2]*0.7f;
+      if (overlapX && overlapZ) collisionStayedOutside = false;
+    }
+  }
+  const Node *walked = collisionScene.find(collisionPlayer);
+  check(walked && collisionStayedOutside && walked->pos[0] > -13.0f);
 
   std::printf("Fleeb Studio self-test: %s (%d checks)\n", failed ? "FAIL" : "PASS", checks);
   return failed ? 1 : 0;
